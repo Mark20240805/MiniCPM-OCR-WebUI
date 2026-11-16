@@ -1,5 +1,7 @@
 # MiniCPM-OCR 整合包（Windows 离线版）
 
+[![tests](https://github.com/Mark20240805/MiniCPM-OCR-WebUI/actions/workflows/tests.yml/badge.svg)](https://github.com/Mark20240805/MiniCPM-OCR-WebUI/actions/workflows/tests.yml)
+
 把 **MiniCPM-OCR-1.0**（文档识别）和 **MiniCPM-OCR-Jev**（识别质量评分）打包成 Windows 上开箱即用的本地服务：自带中文 WebUI，模型与推理引擎一次下载，之后**完全离线**运行。
 
 > Windows offline all-in-one for MiniCPM-OCR-1.0 + Jev (OCR + quality scoring), with a local WebUI. Code only — a one-shot installer fetches everything from official sources.
@@ -53,6 +55,18 @@
 | [常见问题](docs/faq.md) | 硬件要求、性能预期、OOM / 驱动 / 端口 / 评分偏低等排错 |
 | [技术细节](docs/technical.md) | 架构与数据流、下载来源、SHA256 校验、安全说明、许可证 |
 | [tests/](tests/) | 不依赖模型的核心逻辑测试（页码解析、Word 表格、zip slip、控制通道鉴权） |
+| [更新日志](CHANGELOG.md) | 版本变更记录（当前 v1.0.0） |
+
+## 已知限制
+
+- **仅 Windows 10/11 + NVIDIA 显卡**。依赖 Job Object、CUDA DLL 与批处理，macOS / Linux 需自行改造。
+- **实测环境有限**：RTX 4060 Laptop（8 GB）+ 默认 Q8_0 / Q8_0。其余显存档位按官方量化表配置，未逐档实测。
+- **4 GB 显存偏紧**：「批量质检」会同时加载两个模型，可能 OOM，建议只用文字识别。
+- **局域网模式无认证**：`webui.lan=true` 后同网段可直接访问 WebUI 与 API，仅在可信网络开启。
+- **PDF 有硬上限**：单任务最多 500 页；取消只在页与页之间生效。
+- **首次安装需下载 3~7 GB**，带宽不足时要等较久；下载器会测速换源，但突破不了物理带宽。
+- **手写体准确率明显低于印刷体**，未做针对性优化。
+- **表格与公式的评分绝对值天然偏低**，请以候选之间的相对高低判断。
 
 ## 许可证
 

@@ -124,7 +124,7 @@ class DownloadTest(unittest.TestCase):
             srv.server_close()
 
     def test_pick_source_prefers_fast_one(self):
-        slow_srv, slow = serve(DATA, rate=1024 * 1024)
+        slow_srv, slow = serve(DATA, rate=256 * 1024)
         fast_srv, fast = serve(DATA)
         try:
             picked = sd._pick_source([slow, "http://127.0.0.1:9/none", fast], "测试")
@@ -149,7 +149,7 @@ class DownloadTest(unittest.TestCase):
         """第一源过慢 → 切到第二源 → 续传后哈希仍正确。"""
         slow_srv, slow = serve(DATA, rate=64 * 1024)
         fast_srv, fast = serve(DATA)
-        sd.MIN_SPEED, sd.SLOW_GRACE, sd.SLOW_MIN_REMAIN = 1024 * 1024, 1, 0
+        sd.MIN_SPEED, sd.SLOW_GRACE, sd.SLOW_MIN_REMAIN = 512 * 1024, 1, 0
         orig_pick = sd._pick_source
         sd._pick_source = lambda urls, desc: urls[0]     # 强制先走慢源
         dest = os.path.join(self.tmp, "fallback.bin")

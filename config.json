@@ -1,0 +1,28 @@
+{
+  "ocr": {
+    "model": "MiniCPM-OCR-1_0-Q8_0.gguf",
+    "mmproj": "mmproj-model-f16-4x.gguf",
+    "port_candidates": [18500, 18501, 18502],
+    "ctx_size": 8192,
+    "alias": "minicpm-ocr",
+    "extra_args": ["--jinja", "--reasoning", "off"]
+  },
+  "jev": {
+    "model": "MiniCPM-OCR-Jev-Q8_0.gguf",
+    "mmproj": "mmproj-model-f16.gguf",
+    "port_candidates": [18510, 18511, 18512],
+    "ctx_size": 16384,
+    "alias": "minicpm-ocr-jev",
+    "extra_args": []
+  },
+  "webui": {
+    "port_candidates": [18800, 18801, 18802, 18803, 18804, 18805],
+    "lan": false
+  },
+  "idle_unload": {
+    "enabled": true,
+    "idle_seconds": 300,
+    "targets": ["ocr", "jev"]
+  },
+  "ngl": 999
+}

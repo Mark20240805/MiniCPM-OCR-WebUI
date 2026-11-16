@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""核心逻辑测试:不需要显卡、不需要模型权重。
+
+运行方式(任选其一):
+
+    runtime\\python.exe -m unittest discover -s tests -v
+    python tests\\test_core.py
+
+覆盖范围:页码解析、Word 表格转 Markdown、配置合并、zip slip 防护、
+控制通道的跨站拦截、图片体积上限。这些都是最容易改坏、又最难靠手工
+点击发现的逻辑,所以优先做成自动化测试。
+"""
+
+from __future__ import annotations
+
+import base64
+import http.client
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+import zipfile
+from http.server import ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "app"))
+
+import launcher                      # noqa: E402
+import setup_download as sd          # noqa: E402
+
+try:
+    import server as srv             # noqa: E402
+    _SRV_ERR = None
+except Exception as exc:             # 缺 Pillow / pypdfium2 时跳过相关用例
+    srv = None
+    _SRV_ERR = exc
+
+
+class PageSpecTest(unittest.TestCase):
+    """PDF 页码范围解析。"""
+
+    def setUp(self):
+        if srv is None:
+            self.skipTest(f"app/server.py 无法导入: {_SRV_ERR}")
+
+    def test_all_forms_mean_every_page(self):
+        for spec in ("", None, "all", "ALL", "全部", "*"):
+            self.assertIsNone(srv.parse_page_spec(spec, 10), spec)
+
+    def test_range_and_list(self):
+        self.assertEqual(srv.parse_page_spec("1-3", 10), [1, 2, 3])
+        self.assertEqual(srv.parse_page_spec("5,2", 10), [2, 5])
+        self.assertEqual(srv.parse_page_spec("1-3,8", 10), [1, 2, 3, 8])
+
+    def test_reversed_and_fullwidth(self):
+        self.assertEqual(srv.parse_page_spec("3-1", 10), [1, 2, 3])
+        self.assertEqual(srv.parse_page_spec("1；2，3", 10), [1, 2, 3])
+
+    def test_out_of_range_is_filtered(self):
+        self.assertEqual(srv.parse_page_spec("0,1,99", 5), [1])
+
+    def test_limit_stops_runaway_range(self):
+        # 1-999999999 这种输入必须在收集到 limit 个后立刻停下
+        got = srv.parse_page_spec("0-999999999", 500, limit=20)
+        self.assertEqual(len(got), 20)
+
+    def test_bad_syntax_raises(self):
+        with self.assertRaises(RuntimeError):
+            srv.parse_page_spec("abc", 10)
+
+
+class DocxTableTest(unittest.TestCase):
+    """Word 表格转 Markdown:竖线转义与列数。"""
+
+    def setUp(self):
+        if srv is None:
+            self.skipTest(f"app/server.py 无法导入: {_SRV_ERR}")
+
+    def test_table_becomes_contiguous_markdown(self):
+        try:
+            from docx import Document
+        except ImportError:
+            self.skipTest("未安装 python-docx")
+
+        doc = Document()
+        doc.add_paragraph("说明")
+        t = doc.add_table(rows=2, cols=2)
+        t.cell(0, 0).text = "A|B"
+        t.cell(0, 1).text = "C"
+        t.cell(1, 0).text = "1"
+        t.cell(1, 1).text = "2"
+        doc.add_paragraph("结尾")
+        buf = io.BytesIO()
+        doc.save(buf)
+
+        md, _ = srv.docx_to_markdown(buf.getvalue(), ocr_embedded=False)
+        lines = md.splitlines()
+        idx = [i for i, ln in enumerate(lines) if ln.startswith("|")]
+        self.assertEqual(len(idx), 3, md)          # 表头 + 分隔 + 1 行
+        self.assertEqual(idx, list(range(idx[0], idx[0] + 3)),
+                         "表格行必须连续,不能被空行拆开")
+        self.assertEqual(lines[idx[0]].replace("\\|", "").count("|"), 3)  # 2 列
+        self.assertIn("A\\|B", lines[idx[0]])           # 单元格内竖线被转义
+
+
+class ConfigMergeTest(unittest.TestCase):
+    """config.json 只更新模型名,用户改过的其他项要保留。"""
+
+    def test_nested_merge_keeps_untouched_keys(self):
+        base = {"ocr": {"model": "old.gguf", "ctx_size": 4096},
+                "webui": {"lan": True, "port_candidates": [18800]}}
+        new = {"ocr": {"model": "new.gguf"}}
+        out = sd._merge_cfg(base, new)
+        self.assertEqual(out["ocr"]["model"], "new.gguf")
+        self.assertEqual(out["ocr"]["ctx_size"], 4096)
+        self.assertTrue(out["webui"]["lan"])
+        self.assertEqual(base["ocr"]["model"], "old.gguf")   # 不改原对象
+
+
+class ZipSlipTest(unittest.TestCase):
+    """解压前必须挡住写到目标目录之外的条目。"""
+
+    def test_normal_zip_extracts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            z = os.path.join(tmp, "ok.zip")
+            with zipfile.ZipFile(z, "w") as f:
+                f.writestr("a/b.txt", "hi")
+            out = os.path.join(tmp, "out")
+            sd.extract_zip(z, out)
+            with open(os.path.join(out, "a", "b.txt"), encoding="utf-8") as fp:
+                self.assertEqual(fp.read(), "hi")
+
+    def test_parent_traversal_is_blocked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            z = os.path.join(tmp, "bad.zip")
+            with zipfile.ZipFile(z, "w") as f:
+                f.writestr("../evil.txt", "x")
+            with self.assertRaises(RuntimeError):
+                sd.extract_zip(z, os.path.join(tmp, "out"))
+
+
+class ControlChannelAuthTest(unittest.TestCase):
+    """控制通道只服务本机 WebUI:拒绝跨站与表单请求。"""
+
+    def setUp(self):
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), launcher.CtlHandler)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        launcher.SHUTDOWN.clear()
+
+    def tearDown(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        launcher.SHUTDOWN.clear()
+
+    def _post(self, path, body=b"{}", ctype="application/json", origin=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        headers = {"Content-Type": ctype, "Content-Length": str(len(body))}
+        if origin:
+            headers["Origin"] = origin
+        conn.request("POST", path, body, headers)
+        resp = conn.getresponse()
+        data = resp.read().decode()
+        conn.close()
+        return resp.status, data
+
+    def test_cross_origin_rejected(self):
+        code, _ = self._post("/unload", b'{"name":"ocr"}', origin="http://evil.com")
+        self.assertEqual(code, 403)
+        self.assertFalse(launcher.SHUTDOWN.is_set())
+
+    def test_plain_text_rejected(self):
+        code, _ = self._post("/unload", b'{"name":"ocr"}', ctype="text/plain")
+        self.assertEqual(code, 403)
+
+    def test_shutdown_sets_flag(self):
+        code, data = self._post("/shutdown")
+        self.assertEqual(code, 200)
+        self.assertTrue(json.loads(data)["ok"])
+        self.assertTrue(launcher.SHUTDOWN.is_set())
+
+
+class ImageGuardTest(unittest.TestCase):
+    """图片要先验尺寸,避免解压炸弹把内存打满。"""
+
+    def setUp(self):
+        if srv is None:
+            self.skipTest(f"app/server.py 无法导入: {_SRV_ERR}")
+
+    def test_oversized_image_is_rejected(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (32, 32), "white").save(buf, "PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode()
+
+        srv._validate_image_b64(b64)                 # 正常图应通过
+        old = srv.MAX_IMAGE_PIXELS
+        srv.MAX_IMAGE_PIXELS = 10                    # 人为压低上限
+        try:
+            with self.assertRaises(RuntimeError):
+                srv._validate_image_b64(b64)
+        finally:
+            srv.MAX_IMAGE_PIXELS = old
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

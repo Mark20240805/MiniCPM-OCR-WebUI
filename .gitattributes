@@ -1,0 +1,11 @@
+# 行尾策略：
+# - .bat / .txt 按原始字节保存（-text），保证 GitHub「Download ZIP」拿到的就是 CRLF，
+#   不会因为 git 归一化成 LF 而在 cmd/记事本里出问题
+# - 其余文本统一 LF，便于跨平台协作与 diff
+* text=auto
+*.bat  -text
+*.txt  -text
+*.py   text eol=lf
+*.html text eol=lf
+*.md   text eol=lf
+*.json text eol=lf

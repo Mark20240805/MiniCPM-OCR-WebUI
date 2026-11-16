@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniCPM-OCR 本地识别整合包</title>
+<style>
+/* ── 浅色主题：设计令牌 ── */
+:root{
+  --bg:#f6f3ee;--card:#fffdfa;--surface-2:#f1ece4;
+  --ink:#2f2a24;--sub:#7d7368;--faint:#a2988b;
+  --line:#e6dfd4;--line-strong:#d8cfc1;
+  --brand:#b4653a;--accent:#b4653a;--accent-soft:#f7ece5;
+  --primary:#3d352c;--primary-ink:#fffaf4;
+  --ok:#3f7d5a;--ok-bg:#e8f1ea;
+  --warn:#a8762a;--warn-bg:#f8efdf;
+  --bad:#b04a3a;--bad-bg:#f9e9e5;
+  --input-bg:#fffdfa;--code-bg:#f3ede4;--code-ink:#3a332b;
+  --hover-bg:#f7ece5;--best-bg:#f3eee5;--drop-line:#d8cfc1;
+  --hint-bg:#f8efdf;--hint-line:#e8d3ac;--hint-ink:#7a5316;
+  --sel:#f0dfd3;
+  --radius:10px;--radius-sm:7px;--radius-lg:16px;
+  --shadow:0 1px 2px rgba(60,45,30,.04),0 6px 20px rgba(60,45,30,.05);
+  --shadow-pop:0 8px 30px rgba(60,45,30,.12);
+  --pad:18px;--gap:18px;--fs:15px;--lh:1.7;
+}
+html[data-theme="dark"]{
+  --bg:#151310;--card:#1d1a16;--surface-2:#26211b;
+  --ink:#ece5da;--sub:#a99d8d;--faint:#948776;
+  --line:#342d25;--line-strong:#483e33;
+  --brand:#d18a5e;--accent:#d18a5e;--accent-soft:#3a2a20;
+  --primary:#e7dccb;--primary-ink:#221c16;
+  --ok:#78b68e;--ok-bg:#1f2d24;
+  --warn:#d6a75f;--warn-bg:#2f2617;
+  --bad:#dd8674;--bad-bg:#33221e;
+  --input-bg:#211d18;--code-bg:#12100d;--code-ink:#d9d0c3;
+  --hover-bg:#2b2119;--best-bg:#242c25;--drop-line:#4a4035;
+  --hint-bg:#2e2517;--hint-line:#4e3f24;--hint-ink:#e0bd7c;
+  --sel:#3d2d22;
+  --shadow:0 1px 2px rgba(0,0,0,.32),0 6px 22px rgba(0,0,0,.28);
+}
+*{box-sizing:border-box}
+html{color-scheme:light}
+html[data-theme="dark"]{color-scheme:dark}
+::selection{background:var(--sel)}
+body{margin:0;font-family:"Segoe UI","Microsoft YaHei",system-ui,-apple-system,"PingFang SC",sans-serif;
+background:var(--bg);color:var(--ink);font-size:var(--fs);line-height:var(--lh);
+zoom:1.25;-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:30;background:var(--card);border-bottom:1px solid var(--line);
+padding:13px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600;letter-spacing:-.01em}
+header .sub{color:var(--faint);font-size:12px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--faint);margin-right:6px;vertical-align:1px}
+.dot.ok{background:var(--ok)} .dot.bad{background:var(--bad)} .dot.idle{background:var(--faint)}
+.status{display:flex;align-items:center;gap:14px;margin-left:auto;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;font-size:12px;color:var(--sub);background:transparent;border:0;padding:0}
+.pill.vram{gap:5px;padding-left:12px;border-left:1px solid var(--line);border-radius:0}
+.pill.vram b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.vram b.warn{color:var(--warn)}
+.pill.vram b.bad{color:var(--bad)}
+.iconbtn{background:var(--card);border:1px solid var(--line-strong);border-radius:var(--radius-sm);
+width:32px;height:32px;cursor:pointer;font-size:15px;color:var(--ink);line-height:1;transition:.15s}
+.iconbtn:hover{background:var(--surface-2);border-color:var(--accent)}
+main{max-width:1180px;margin:var(--gap) auto 0;padding:0 24px}
+
+/* 页签：发丝下划线，与卡片同一套间距 */
+.tabs{display:flex;gap:2px;margin:0 0 var(--gap);border-bottom:1px solid var(--line);
+overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{border:0;border-bottom:2px solid transparent;background:transparent;
+padding:10px 14px;border-radius:var(--radius-sm) var(--radius-sm) 0 0;
+cursor:pointer;font-size:13.5px;color:var(--sub);white-space:nowrap;transition:color .15s,background .15s,border-color .15s}
+.tabs button:hover{color:var(--ink);background:var(--surface-2)}
+.tabs button.on{background:transparent;color:var(--ink);border-bottom-color:var(--primary);font-weight:600}
+
+/* 卡片与栅格：内边距 = 间隙，横竖节奏一致 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+padding:var(--pad);box-shadow:var(--shadow);min-width:0;
+display:flex;flex-direction:column}
+.card h2{font-size:15px;line-height:1.4;margin:0 0 14px;font-weight:600;letter-spacing:-.01em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);align-items:stretch}
+.tabpane{display:flex;flex-direction:column;gap:var(--gap)}
+.tabpane.hidden{display:none}
+
+/* 拖放区 */
+.drop{border:1.5px dashed var(--drop-line);border-radius:var(--radius);padding:24px 16px;text-align:center;
+color:var(--sub);cursor:pointer;font-size:13px;background:var(--surface-2);transition:.15s}
+.drop.hover{border-color:var(--accent);background:var(--accent-soft)}
+.drop img{max-width:100%;max-height:220px;border-radius:var(--radius-sm);margin-top:10px;border:1px solid var(--line)}
+.filechip{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);
+border-radius:var(--radius-sm);padding:5px 11px;margin:10px 4px 0;font-size:12.5px;color:var(--ink)}
+.filechip .rm{cursor:pointer;color:var(--bad);font-weight:700}
+.drop-hint{margin-top:10px;font-size:12px;color:var(--faint)}
+
+/* 表单 */
+label{font-size:12.5px;color:var(--sub);display:block;margin:14px 0 6px}
+select,textarea,input{width:100%;border:1px solid var(--line-strong);border-radius:var(--radius-sm);
+padding:8px 10px;font-size:13px;font-family:inherit;background:var(--input-bg);color:var(--ink);
+transition:border-color .15s,box-shadow .15s}
+select:focus,textarea:focus,input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+textarea{resize:vertical;min-height:110px}
+input[type="checkbox"]{width:auto;accent-color:var(--accent)}
+
+/* 按钮 */
+.btn{background:var(--primary);color:var(--primary-ink);border:1px solid var(--primary);
+border-radius:var(--radius-sm);padding:9px 20px;font-size:13.5px;font-weight:600;cursor:pointer;
+margin-top:16px;transition:filter .15s,background .15s,border-color .15s,transform .05s}
+.btn:hover:not(:disabled){filter:brightness(1.07)}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line-strong);font-weight:500}
+.btn.ghost:hover:not(:disabled){background:var(--surface-2);border-color:var(--line-strong);filter:none}
+.btn.small{padding:5px 10px;font-size:12px;margin-top:10px;font-weight:500}
+.card>.btn{align-self:flex-start}
+
+/* 结果与代码 */
+pre.result{background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:var(--radius-sm);
+border:1px solid var(--line);font-family:"Cascadia Code",Consolas,"SF Mono",monospace;
+font-size:12.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word;
+max-height:340px;overflow:auto;margin:0}
+p + pre.result{margin-top:10px}
+.scorebig{font-size:42px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+
+/* 徽标：低饱和底色 + 同色文字 */
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;
+background:var(--surface-2);color:var(--sub);margin-left:12px;vertical-align:middle;white-space:nowrap}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.bad{background:var(--bad-bg);color:var(--bad)}
+
+.row{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.muted{color:var(--sub);font-size:12.5px}
+p.muted{margin:12px 0 0}
+.row .muted,.shead .muted{margin:0}
+.pbar{height:7px;background:var(--surface-2);border:1px solid var(--line);border-radius:99px;margin-top:14px;overflow:hidden;display:none}
+.pbar-in{height:100%;background:var(--brand);width:0%;transition:width .4s}
+code{background:var(--surface-2);border:1px solid var(--line);border-radius:5px;padding:1px 6px;
+font-family:"Cascadia Code",Consolas,monospace;font-size:12px}
+.hidden{display:none}
+details summary{cursor:pointer;color:var(--sub);font-size:12px;margin-top:14px;transition:color .15s}
+details summary:hover{color:var(--ink)}
+.hintbox{background:var(--hint-bg);border:1px solid var(--hint-line);border-radius:var(--radius-sm);
+padding:11px 14px;font-size:12.5px;line-height:1.7;color:var(--hint-ink);margin-top:16px}
+table.apitable{border-collapse:collapse;width:100%;font-size:12.5px}
+table.apitable td,table.apitable th{border:1px solid var(--line);padding:7px 10px;text-align:left}
+table.apitable th{background:var(--surface-2);font-weight:600;color:var(--sub)}
+
+/* 对照视图 */
+.cmp{display:flex;gap:12px;align-items:stretch}
+#tab-ocr .grid>.card:last-child .cmp{flex:1;min-height:260px;max-height:600px}
+.cmp-img{flex:0 0 36%;min-width:0;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-sm);
+background:var(--surface-2);padding:8px}
+.cmp-img img#cmp-main{width:100%;height:auto;cursor:zoom-in;display:block;border-radius:5px}
+.thumbs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.thumbs img{width:52px;height:52px;object-fit:cover;border:2px solid var(--line);border-radius:5px;cursor:pointer}
+.thumbs img.on{border-color:var(--accent)}
+.resizer{flex:0 0 6px;cursor:col-resize;background:var(--line-strong);border-radius:3px;transition:background .15s}
+.resizer:hover{background:var(--accent)}
+.cmp .result{flex:1;max-height:420px}
+#tab-ocr .cmp .result{max-height:none}
+
+/* 评分行：分隔线列表，不用卡片边框 */
+#score-list{display:flex;flex-direction:column}
+.srow{border:0;border-top:1px solid var(--line);border-radius:0;padding:13px 0;margin:0;background:none}
+.srow:first-child{border-top:0;padding-top:2px}
+.srow.best{background:none}
+.srow.best .sname{color:var(--accent)}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.sname{font-size:13.5px;font-weight:600}
+.sbest{color:var(--accent);font-size:11px;font-weight:600;background:var(--accent-soft);
+border-radius:999px;padding:2px 8px;white-space:nowrap}
+.snum{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+.sbar{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.sbar-in{height:100%;width:0%;border-radius:99px}
+.scand{font-size:12px;color:var(--faint);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+#lightbox{position:fixed;inset:0;background:rgba(18,12,8,.9);display:none;align-items:center;justify-content:center;z-index:999;cursor:zoom-out}
+#lightbox.show{display:flex}
+#lightbox img{max-width:94vw;max-height:94vh;border-radius:6px;box-shadow:0 6px 40px rgba(0,0,0,.5)}
+#history-panel{margin-top:14px;border:1px solid var(--line);border-radius:var(--radius-sm);
+padding:12px;max-height:340px;overflow:auto;background:var(--surface-2)}
+.hrow{position:relative;border:1px solid var(--line);border-radius:var(--radius-sm);
+padding:8px 30px 8px 10px;margin-bottom:6px;cursor:pointer;background:var(--card);transition:border-color .15s}
+.hrow:hover{border-color:var(--accent)}
+.hmeta{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+.htag{font-size:11px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:1px 7px}
+.hprev{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hdel{position:absolute;top:3px;right:5px;border:none;background:transparent;color:var(--faint);cursor:pointer;font-size:16px}
+.hdel:hover{color:var(--bad)}
+
+/* GPU */
+.gpu-stat{display:flex;flex-direction:column;gap:2px}
+.gpu-label{font-size:12px;color:var(--faint)}
+.gpu-val{font-size:19px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+#gpu-chart{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius-sm);margin-top:14px}
+.qatable{width:100%;border-collapse:collapse;font-size:12.5px}
+.qatable th,.qatable td{border:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+.qatable th{background:var(--surface-2);font-weight:600;color:var(--sub)}
+.qatag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;
+background:var(--surface-2);color:var(--sub);white-space:nowrap}
+.qatag.ok{background:var(--ok-bg);color:var(--ok)}
+.qatag.warn{background:var(--warn-bg);color:var(--warn)}
+.qatag.bad{background:var(--bad-bg);color:var(--bad)}
+main>p.muted{text-align:center;margin:var(--gap) 0 8px;color:var(--faint);font-size:12px}
+
+@media(max-width:820px){
+  .grid{grid-template-columns:1fr}
+  .cmp{flex-direction:column}
+  .cmp-img{flex:auto;max-height:240px}
+  .resizer{display:none}
+  header{padding:12px 16px}
+  main{padding:0 16px}
+  .tabs{margin-bottom:var(--gap)}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>MiniCPM-OCR 本地识别整合包</h1>
+  <span class="sub">识别 MiniCPM-OCR-1.0 (1.3B) · 评分 MiniCPM-OCR-Jev (2B) · 全程离线</span>
+  <div class="status">
+    <span class="pill" id="pill-ocr"><span class="dot" id="dot-ocr"></span>识别服务</span>
+    <span class="pill" id="pill-jev"><span class="dot" id="dot-jev"></span>评分服务</span>
+    <span class="pill vram" id="pill-vram" title="显存占用"><span>显存</span><b id="vram-text">-- / -- GB</b></span>
+    <button class="iconbtn" id="theme-btn" title="切换主题"><span id="theme-icon">🌗</span></button>
+  </div>
+</header>
+<main>
+
+<div class="tabs">
+  <button data-tab="ocr" class="on">① 文字识别</button>
+  <button data-tab="score">② Jev 质量评分</button>
+  <button data-tab="pipe">③ 一键识别 + 评分</button>
+  <button data-tab="api">④ 接口说明</button>
+  <button data-tab="debug">⑤ API 调试</button>
+  <button data-tab="qa">⑥ 批量质检</button>
+</div>
+
+<!-- ① OCR -->
+<section id="tab-ocr" class="tabpane">
+ <div class="grid">
+  <div class="card">
+    <h2>输入图片 / 文档</h2>
+    <div class="drop" id="drop-ocr">点击选择或拖入:图片 · PDF · Word(.docx)<div id="prev-ocr"></div></div>
+    <div class="drop-hint">支持多选图片批量识别;可<b>拖入整个文件夹</b>(递归读取图片);也可 <b>Ctrl+V</b> 粘贴剪贴板截图。</div>
+    <label>识别预设(保存常用参数,一键切换)</label>
+    <div class="row" style="align-items:center">
+      <select id="preset-sel" style="flex:1;margin:0"><option value="">(无预设)</option></select>
+      <button class="btn ghost small" id="preset-save" style="margin-top:0">存为预设</button>
+      <button class="btn ghost small" id="preset-del" style="margin-top:0">删除</button>
+    </div>
+    <div id="pdf-opts" class="hidden">
+      <label>页码范围(留空=全部;例: 1-10,15,20-22)</label>
+      <input id="pdf-pages" placeholder="留空=全部">
+      <label>渲染 DPI(越高越精细、越慢)</label>
+      <select id="pdf-dpi">
+        <option value="96">96 · 快</option>
+        <option value="130" selected>130 · 均衡</option>
+        <option value="150">150 · 精细</option>
+        <option value="200">200 · 高清</option>
+      </select>
+    </div>
+    <label>识别任务(PDF/Word 同样适用)</label>
+    <select id="task">
+      <option value="text">通用文字识别 (Text Recognition)</option>
+      <option value="table">表格识别 (Table Recognition)</option>
+      <option value="formula">公式识别 (Formula Recognition → LaTeX)</option>
+      <option value="seal">印章识别 (Seal Recognition)</option>
+      <option value="chart">图表转表格 (Chart to Table)</option>
+      <option value="kie">关键信息抽取 (KIE)</option>
+      <option value="custom">自定义 Prompt</option>
+    </select>
+    <div id="kie-box" class="hidden">
+      <label>要抽取的字段(逗号分隔,中英文均可)</label>
+      <input id="kie-fields" placeholder="例如: 店名, 金额, 日期">
+    </div>
+    <div id="custom-box" class="hidden">
+      <label>自定义 Prompt</label>
+      <input id="custom-prompt" placeholder="例如: Describe this image in one sentence.">
+    </div>
+    <label>图片预处理(可选,仅对图片识别生效)</label>
+    <div class="row" style="gap:14px">
+      <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="pre-deskew" style="width:auto">倾斜矫正</label>
+      <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="pre-enhance" style="width:auto" checked>对比度增强</label>
+      <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="pre-denoise" style="width:auto">去噪</label>
+      <label style="margin:0;display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="pre-upscale" style="width:auto">小图放大</label>
+    </div>
+    <button class="btn" id="btn-ocr">开始识别</button>
+    <button class="btn ghost hidden" id="cancel-ocr">取消识别</button>
+    <button class="btn ghost" id="btn-sample">载入内置示例图</button>
+    <div class="pbar" id="pbar-ocr"><div class="pbar-in" id="pbar-ocr-in"></div></div>
+  </div>
+  <div class="card">
+    <h2>识别结果</h2>
+    <div class="cmp" id="cmp-box">
+      <div class="cmp-img hidden" id="cmp-img">
+        <div class="thumbs" id="cmp-thumbs"></div>
+        <img id="cmp-main" alt="原图(点击放大)">
+      </div>
+      <div class="resizer" id="cmp-resizer" title="拖动调整图/文宽度"></div>
+      <pre class="result" id="out-ocr">尚未识别</pre>
+    </div>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <button class="btn ghost small" id="btn-history" style="margin-top:0">🕘 历史</button>
+      <select id="conv-sel" class="hidden" style="width:150px;margin-top:0">
+        <option value="raw">原文(OTSL)</option>
+        <option value="md">转 Markdown 表格</option>
+        <option value="html">转 HTML 表格</option>
+      </select>
+      <button class="btn ghost small" id="copy-ocr" style="margin-top:0">复制</button>
+      <button class="btn ghost small" id="dl-md" style="margin-top:0" title="下载 Markdown">.md</button>
+      <button class="btn ghost small" id="dl-txt" style="margin-top:0" title="下载纯文本">.txt</button>
+      <button class="btn ghost small" id="dl-json" style="margin-top:0" title="下载 JSON(含分页结构)">.json</button>
+      <button class="btn ghost small" id="dl-docx" style="margin-top:0" title="导出 Word 文档">.docx</button>
+      <button class="btn ghost small" id="dl-xlsx" style="margin-top:0" title="导出 Excel 表格">.xlsx</button>
+      <label style="margin:0 0 0 6px;display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" id="mask-toggle" style="width:auto">脱敏</label>
+      <span class="muted" id="stat-ocr"></span>
+    </div>
+    <div id="history-panel" class="hidden">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+        <b style="font-size:13px">识别历史(最近 20 条 · 存于本浏览器)</b>
+        <button class="btn ghost small" id="history-clear" style="margin-top:0">清空</button>
+      </div>
+      <div id="history-list"></div>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- ② Jev -->
+<section id="tab-score" class="tabpane hidden">
+ <div class="grid">
+  <div class="card">
+    <h2>原始区域图 + 候选文本</h2>
+    <div class="drop" id="drop-score">点击选择或拖入 原始区域图<div id="prev-score"></div></div>
+    <label>区域类型(务必与图片真实类型一致,填错不报错但分数失真)</label>
+    <select id="cat">
+      <option value="text">text(正文文字)</option>
+      <option value="table">table(表格)</option>
+      <option value="formula">formula(公式)</option>
+    </select>
+    <label>候选 OCR 文本(要被打分的那份识别结果)</label>
+    <textarea id="cand" placeholder="粘贴 OCR 识别出的文本;表格请用识别输出的 OTSL 原文(&lt;nl&gt;/&lt;fcel&gt;)&#10;&#10;想对比多个候选(best-of-N),用单独一行 --- 分隔每份候选即可"></textarea>
+    <div class="row" style="align-items:flex-end">
+      <button class="btn ghost small" id="fill-last">带入上次识别结果</button>
+      <div style="margin-left:12px">
+        <label style="margin:0 0 2px">可信阈值</label>
+        <input id="score-th" type="number" min="0" max="1" step="0.05" value="0.5" style="width:80px">
+      </div>
+    </div>
+    <button class="btn" id="btn-score">开始评分</button>
+    <div class="hintbox">Jev 会把候选文本渲染成图,再与原图一起送入评分模型。
+    <b>原图必须是与候选文本范围一致的区域裁剪图</b>——图里每一段内容都应出现在
+    候选文本中,否则会被判为"遗漏"而压低分数(例如整页图配半页文字)。
+    表格候选请粘 OTSL(&lt;nl&gt;/&lt;fcel&gt;)或 HTML,本包自动转成官方要求的 HTML;
+    <b>表格/公式类绝对分天然偏低(官方示例中标准答案也只有约 0.04),
+    请以多个候选之间的相对高低为准</b>。text 类 0.9+ 一般可信。
+    本包用系统字体渲染,与官方渲染器略有差异,分数排序可信,绝对值作参考。
+    返回 verdict 为 scored 才表示评分生效;0.0 / -1.0 是失败固定值,不是低分。</div>
+  </div>
+  <div class="card">
+    <h2>评分结果</h2>
+    <div id="score-list"></div>
+    <p class="muted" id="score-verdict"></p>
+    <p class="muted" id="render-hint" style="display:none">最佳候选的渲染图(模型实际看到的):</p>
+    <img id="render-prev" style="display:none;max-width:100%;max-height:220px;border:1px solid var(--line);border-radius:8px">
+    <details><summary>原始响应 JSON</summary><pre class="result" id="out-score">尚未评分</pre></details>
+  </div>
+ </div>
+</section>
+
+<!-- ③ Pipeline -->
+<section id="tab-pipe" class="tabpane hidden">
+ <div class="grid">
+  <div class="card">
+    <h2>上传图片,自动 识别 → 评分</h2>
+    <div class="drop" id="drop-pipe">点击选择或拖入 图片(区域裁剪)<div id="prev-pipe"></div></div>
+    <label>识别任务</label>
+    <select id="ptask">
+      <option value="text">通用文字识别</option>
+      <option value="table">表格识别</option>
+      <option value="formula">公式识别</option>
+      <option value="seal">印章识别</option>
+    </select>
+    <label>评分区域类型(用于 Jev)</label>
+    <select id="pcat">
+      <option value="text">text</option>
+      <option value="table">table</option>
+      <option value="formula">formula</option>
+    </select>
+    <button class="btn" id="btn-pipe">一键执行</button>
+    <p class="muted">流程:OCR 识别 → 候选文本渲染 → Jev 一致性打分。低于 0.5 建议人工复检。
+    <b>仅支持图片区域</b>(纯文字/纯表格/纯公式);PDF/Word 请到「文字识别」页。</p>
+  </div>
+  <div class="card">
+    <h2>结果</h2>
+    <div id="pipe-score" style="display:none;margin-bottom:10px">
+      <div class="row"><span class="scorebig" id="pscore-num">-</span><span class="badge" id="pscore-badge"></span></div>
+    </div>
+    <pre class="result" id="out-pipe">尚未执行</pre>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost small" id="copy-pipe">复制</button>
+      <span class="muted" id="stat-pipe"></span>
+    </div>
+  </div>
+ </div>
+</section>
+
+<!-- ④ API -->
+<section id="tab-api" class="tabpane hidden">
+ <div class="card">
+  <h2>本机 HTTP 接口(供自己的程序调用)</h2>
+  <table class="apitable">
+    <tr><th>接口</th><th>说明</th></tr>
+    <tr><td><code>POST /api/ocr</code></td><td>{image_b64 或 file_b64+filename, task, custom_prompt?, kie_fields?} → {text};PDF 建议用任务接口(同步接口最多 30 页)</td></tr>
+    <tr><td><code>POST /api/pdf/start</code></td><td>{file_b64, task, dpi?, pages?, max_pages?} → {job_id} 大 PDF 任务制</td></tr>
+    <tr><td><code>GET /api/pdf/status</code></td><td>?job_id=xx 查进度;GET /api/pdf/result 取全文;POST /api/pdf/cancel 取消</td></tr>
+    <tr><td><code>POST /api/score</code></td><td>{image_b64, ocr_text, category} → {score, raw}</td></tr>
+    <tr><td><code>POST /api/pipeline</code></td><td>识别+评分一条龙,参数同上</td></tr>
+    <tr><td><code>GET /api/health</code></td><td>两个推理服务健康状态</td></tr>
+  </table>
+  <h2 style="margin-top:16px">直连推理服务</h2>
+  <p class="muted">识别服务是标准 OpenAI 兼容接口;评分服务是 llama.cpp 决策接口(/v1/systemone),请求体 {"state": "候选文本", "files": [原图, 渲染图], "questions": {"q": {"type": "noul"}}}。端口见启动器控制台。</p>
+  <pre class="result" id="ports"></pre>
+  <h2 style="margin-top:16px">GPU 实时监控</h2>
+  <div class="row" style="gap:28px">
+    <div class="gpu-stat"><span class="gpu-label">显存</span><span class="gpu-val" id="gpu-mem">--</span></div>
+    <div class="gpu-stat"><span class="gpu-label">温度</span><span class="gpu-val" id="gpu-temp">--</span></div>
+    <div class="gpu-stat"><span class="gpu-label">占用</span><span class="gpu-val" id="gpu-util">--</span></div>
+  </div>
+  <div class="pbar" style="display:block"><div class="pbar-in" id="gpu-mem-bar" style="width:0%"></div></div>
+  <canvas id="gpu-chart" width="640" height="120" style="width:100%"></canvas>
+  <p class="muted">每 2 秒刷新;曲线为近 3 分钟显存占用(%)。</p>
+ </div>
+</section>
+
+<!-- ⑤ API 调试 -->
+<section id="tab-debug" class="tabpane hidden">
+ <div class="card">
+  <h2>本机 API 调试器</h2>
+  <div class="row" style="align-items:center">
+    <label style="margin:0">接口</label>
+    <select id="dbg-api" style="width:200px;margin:0">
+      <option value="/api/health">GET /api/health</option>
+      <option value="/api/sample">GET /api/sample</option>
+      <option value="/api/ocr">POST /api/ocr</option>
+      <option value="/api/score">POST /api/score</option>
+      <option value="/api/pipeline">POST /api/pipeline</option>
+      <option value="/api/pdf/start">POST /api/pdf/start</option>
+      <option value="/api/pdf/status">GET /api/pdf/status</option>
+      <option value="/api/pdf/result">GET /api/pdf/result</option>
+      <option value="/api/pdf/cancel">POST /api/pdf/cancel</option>
+    </select>
+    <button class="btn" id="dbg-send" style="margin-top:0">发送请求</button>
+    <span class="muted" id="dbg-stat"></span>
+  </div>
+  <label>请求参数(JSON;image_b64/file_b64 填 "SAMPLE" 会自动替换为内置示例图)</label>
+  <textarea id="dbg-args" style="min-height:120px;font-family:monospace">{}</textarea>
+  <label>响应</label>
+  <pre class="result" id="dbg-out" style="min-height:160px">(尚未发送)</pre>
+  <div class="hintbox">GET 接口的参数会转成 query string(如 job_id);POST 接口转成 JSON body。
+  大 base64 图片不便手填,用 "SAMPLE" 占位即可测 /api/ocr、/api/score、/api/pipeline。</div>
+ </div>
+</section>
+
+<!-- ⑥ 批量质检 -->
+<section id="tab-qa" class="tabpane hidden">
+ <div class="grid">
+  <div class="card">
+    <h2>批量质检(识别 + 评分 汇总)</h2>
+    <div class="drop" id="drop-qa">点击选择或拖入 多张图片(可拖文件夹)<div id="prev-qa"></div></div>
+    <label>识别任务</label>
+    <select id="qatask">
+      <option value="text">通用文字识别</option>
+      <option value="table">表格识别</option>
+      <option value="formula">公式识别</option>
+    </select>
+    <label>评分区域类型(用于 Jev)</label>
+    <select id="qacat">
+      <option value="text">text</option>
+      <option value="table">table</option>
+      <option value="formula">formula</option>
+    </select>
+    <label>可信阈值(低于此分标为「可疑」)</label>
+    <input id="qath" type="number" min="0" max="1" step="0.05" value="0.5" style="width:110px">
+    <button class="btn" id="btn-qa">开始质检</button>
+    <p class="muted">逐张:识别 → Jev 评分,生成「哪张可疑」汇总表。适合批量核对发票/单据。</p>
+  </div>
+  <div class="card">
+    <h2>质检汇总</h2>
+    <div id="qa-summary"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost small" id="qa-export-md" style="margin-top:0">导出 .md</button>
+      <button class="btn ghost small" id="qa-export-xlsx" style="margin-top:0">导出 .xlsx</button>
+      <span class="muted" id="qa-stat"></span>
+    </div>
+    <pre class="result" id="out-qa" style="margin-top:10px;max-height:220px">尚未开始</pre>
+  </div>
+ </div>
+</section>
+
+<p class="muted">
+MiniCPM-OCR / Jev © OpenBMB (Apache-2.0) · 推理引擎 llama.cpp · 本包完全本地运行,不上传任何数据
+</p>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const readDataUrl = f => new Promise(res => { const r = new FileReader();
+  r.onload = () => res(r.result); r.readAsDataURL(f); });
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ── 主题(跟随系统 / 手动切换,本地记忆) ──
+const THEME_KEY = "minicpm_theme";
+function applyTheme(){
+  const pref = localStorage.getItem(THEME_KEY) || "auto";
+  const dark = pref === "dark" || (pref === "auto" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  $("#theme-icon").textContent = pref === "auto" ? "🌗" : (dark ? "🌙" : "☀️");
+  $("#theme-btn").title = pref === "auto"
+    ? ("主题:自动(当前" + (dark ? "深" : "浅") + "色)") : (dark ? "主题:深色" : "主题:浅色");
+}
+$("#theme-btn").onclick = () => {
+  const cur = localStorage.getItem(THEME_KEY) || "auto";
+  const next = cur === "light" ? "dark" : cur === "dark" ? "auto" : "light";
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme();
+};
+applyTheme();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+// ── 选择区状态(识别页) ──
+const sel = { files: [] };
+
+function renderSelection(){
+  const p = $("#prev-ocr");
+  p.innerHTML = "";
+  $("#pdf-opts").classList.toggle("hidden",
+    !(sel.files.length === 1 && sel.files[0].kind === "pdf"));
+  sel.files.forEach((f, i) => {
+    if (f.kind === "image") {
+      const im = document.createElement("img"); im.src = f.dataUrl; p.appendChild(im);
+    } else {
+      const chip = document.createElement("span"); chip.className = "filechip";
+      const icon = f.kind === "pdf" ? "📄" : "📝";
+      chip.innerHTML = `${icon} ${escHtml(f.name)} `;
+      const rm = document.createElement("span"); rm.className = "rm"; rm.textContent = "×";
+      rm.onclick = e => { e.stopPropagation(); sel.files.splice(i, 1); renderSelection(); };
+      chip.appendChild(rm); p.appendChild(chip);
+    }
+  });
+}
+
+function kindOf(name){
+  if (/\.pdf$/i.test(name)) return "pdf";
+  if (/\.docx$/i.test(name)) return "docx";
+  if (/\.doc$/i.test(name)) return "doc";
+  return "image";
+}
+
+async function addFiles(fileList){
+  const files = Array.from(fileList);
+  const hasDoc = files.some(f => /\.(pdf|docx|doc)$/i.test(f.name));
+  if (hasDoc && files.length > 1) {
+    alert("PDF/Word 请单独上传(一次一个);图片可多选批量识别。"); return;
+  }
+  if (files.some(f => kindOf(f.name) === "doc")) {
+    alert("老版 .doc 不支持,请先在 Word 里『另存为 .docx』再上传。"); return;
+  }
+  const entries = [];
+  for (const f of files) {
+    const dataUrl = await readDataUrl(f);
+    entries.push({ name: f.name, kind: kindOf(f.name), dataUrl, b64: dataUrl.split(",")[1] });
+  }
+  sel.files = entries;
+  renderSelection();
+}
+
+$("#drop-ocr").onclick = () => {
+  const i = document.createElement("input");
+  i.type = "file"; i.multiple = true;
+  i.accept = "image/png,image/jpeg,image/webp,.pdf,.docx";
+  i.onchange = () => { if (i.files.length) addFiles(i.files); };
+  i.click();
+};
+$("#drop-ocr").ondragover = e => { e.preventDefault(); $("#drop-ocr").classList.add("hover"); };
+$("#drop-ocr").ondragleave = () => $("#drop-ocr").classList.remove("hover");
+async function readEntry(entry, out){
+  if (entry.isFile) {
+    const f = await new Promise(res => entry.file(res));
+    if (/\.(png|jpe?g|webp|bmp)$/i.test(f.name)) out.push(f);
+    return;
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const batches = [];
+    const readBatch = () => new Promise(res => {
+      reader.readEntries(entries => {
+        if (entries.length) { batches.push(...entries); readBatch(); }
+        else res();
+      });
+    });
+    await readBatch();
+    for (const e of batches) await readEntry(e, out);
+  }
+}
+$("#drop-ocr").ondrop = async e => {
+  e.preventDefault(); $("#drop-ocr").classList.remove("hover");
+  const items = e.dataTransfer.items;
+  if (items && items.length && items[0].webkitGetAsEntry) {
+    const files = [];
+    for (const it of items) {
+      const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+      if (entry) await readEntry(entry, files);
+      else { const f = it.getAsFile(); if (f) files.push(f); }
+    }
+    if (files.length) addFiles(files);
+  } else if (e.dataTransfer.files.length) {
+    addFiles(e.dataTransfer.files);
+  }
+};
+
+// ── 剪贴板粘贴截图 ──
+document.addEventListener("paste", e => {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  const imgs = [];
+  for (const it of items)
+    if (it.kind === "file" && it.type.startsWith("image/")) { const f = it.getAsFile(); if (f) imgs.push(f); }
+  if (!imgs.length) return;
+  e.preventDefault();
+  switchTab("ocr");
+  addFiles(imgs);
+});
+
+// ── Tabs ──
+function switchTab(name){
+  document.querySelectorAll(".tabs button").forEach(b =>
+    b.classList.toggle("on", b.dataset.tab === name));
+  ["ocr","score","pipe","api","debug","qa"].forEach(t =>
+    $("#tab-" + t).classList.toggle("hidden", t !== name));
+}
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$("#task").onchange = e => {
+  $("#kie-box").classList.toggle("hidden", e.target.value !== "kie");
+  $("#custom-box").classList.toggle("hidden", e.target.value !== "custom");
+};
+
+// ── 通用 ──
+async function post(url, body){
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({error:"响应解析失败"}));
+  if (!r.ok || j.error) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+const busy = (btn, on, txt) => { btn.disabled = on; btn.textContent = on ? (txt || "处理中…") : btn.dataset.t; };
+[["#btn-ocr","开始识别"],["#btn-score","开始评分"],["#btn-pipe","一键执行"]].forEach(
+  ([id, t]) => { const b = $(id); b.dataset.t = t; });
+function badgeOf(v){ const el = document.createElement("span");
+  if (v >= 0.9){ el.className = "badge ok"; el.textContent = "可信"; }
+  else if (v >= THRESH){ el.className = "badge warn"; el.textContent = "建议复核"; }
+  else { el.className = "badge bad"; el.textContent = "建议人工复检"; }
+  return el; }
+
+// 评分阈值(可自定义,本地记忆)
+let THRESH = parseFloat(localStorage.getItem("minicpm_score_threshold")) || 0.5;
+THRESH = Math.max(0, Math.min(1, THRESH));
+$("#score-th").value = THRESH;
+$("#score-th").onchange = e => {
+  THRESH = Math.max(0, Math.min(1, parseFloat(e.target.value) || 0.5));
+  localStorage.setItem("minicpm_score_threshold", String(THRESH));
+};
+
+// ── 表格 OTSL → Markdown/HTML 转换 ──
+function otslRows(text){
+  if (!/<nl>/i.test(text)) return null;
+  const rows = [];
+  for (const raw of text.split(/<nl>/i)) {
+    const parts = raw.split(/(<(?:fcel|ecel|lcel|ucel|xcel|bcel)>)/i);
+    const cells = []; let tag = null;
+    for (const seg of parts) {
+      const m = /^\s*<(fcel|ecel|lcel|ucel|xcel|bcel)>\s*$/i.exec(seg);
+      if (m) { if (tag !== null) cells.push(""); tag = m[1]; }
+      else { if (tag === null) continue; cells.push(tag === "fcel" ? seg.trim() : ""); tag = null; }
+    }
+    if (tag !== null) cells.push("");
+    if (cells.length) rows.push(cells);
+  }
+  return rows.length ? rows : null;
+}
+const escHtml = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function rowsToMarkdown(rows){
+  const n = Math.max(...rows.map(r => r.length));
+  return rows.map((r, i) => {
+    const cells = r.concat(Array(n - r.length).fill(""));
+    const line = "| " + cells.map(c => c.replace(/\|/g, "\\|")).join(" | ") + " |";
+    return i === 0 ? line + "\n|" + " --- |".repeat(n) : line;
+  }).join("\n");
+}
+function rowsToHtml(rows){
+  const n = Math.max(...rows.map(r => r.length));
+  return "<table>\n" + rows.map(r => {
+    const cells = r.concat(Array(n - r.length).fill(""));
+    return "  <tr>" + cells.map(c => "<td>" + escHtml(c) + "</td>").join("") + "</tr>";
+  }).join("\n") + "\n</table>";
+}
+$("#conv-sel").onchange = e => {
+  if (!window._ocrText) return;
+  const rows = otslRows(window._ocrText);
+  if (!rows) { alert("当前结果里没有检测到 OTSL 表格标记"); return; }
+  $("#out-ocr").textContent =
+    e.target.value === "md" ? rowsToMarkdown(rows)
+    : e.target.value === "html" ? rowsToHtml(rows)
+    : window._ocrText;
+};
+
+// ── 对照视图:原图 ↔ 结果 ──
+window._ocrImages = [];
+function openLightbox(src){
+  let lb = $("#lightbox");
+  if (!lb) { lb = document.createElement("div"); lb.id = "lightbox";
+    lb.innerHTML = '<img alt="放大">'; document.body.appendChild(lb); }
+  lb.querySelector("img").src = src;
+  lb.classList.add("show");
+}
+document.addEventListener("click", e => { if (e.target && e.target.id === "lightbox") e.target.classList.remove("show"); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { const lb = $("#lightbox"); if (lb) lb.classList.remove("show"); } });
+
+function renderCompare(){
+  const box = $("#cmp-img");
+  const thumbs = $("#cmp-thumbs");
+  const main = $("#cmp-main");
+  const imgs = window._ocrImages || [];
+  const has = imgs.length > 0;
+  box.classList.toggle("hidden", !has);
+  if (!has) { thumbs.style.display = "none"; main.src = ""; return; }
+  thumbs.innerHTML = "";
+  if (imgs.length > 1) {
+    thumbs.style.display = "flex";
+    imgs.forEach((im, i) => {
+      const t = document.createElement("img");
+      t.src = im.dataUrl; t.title = im.name || ("图 " + (i + 1));
+      t.className = i === 0 ? "on" : "";
+      t.onclick = () => { main.src = im.dataUrl;
+        thumbs.querySelectorAll("img").forEach(x => x.classList.remove("on"));
+        t.classList.add("on"); };
+      thumbs.appendChild(t);
+    });
+  } else { thumbs.style.display = "none"; }
+  main.src = imgs[0].dataUrl;
+  main.onclick = () => openLightbox(main.src);
+}
+function wireResizer(){
+  const r = $("#cmp-resizer"), box = $("#cmp-box"), img = $("#cmp-img");
+  let dragging = false;
+  r.addEventListener("mousedown", e => { dragging = true; e.preventDefault(); document.body.style.cursor = "col-resize"; });
+  document.addEventListener("mousemove", e => {
+    if (!dragging) return;
+    const rect = box.getBoundingClientRect();
+    let pct = (e.clientX - rect.left) / rect.width * 100;
+    pct = Math.max(20, Math.min(70, pct));
+    img.style.flexBasis = pct + "%";
+    localStorage.setItem("minicpm_cmp_width", String(pct));
+  });
+  document.addEventListener("mouseup", () => { dragging = false; document.body.style.cursor = ""; });
+  const saved = parseFloat(localStorage.getItem("minicpm_cmp_width"));
+  if (saved) img.style.flexBasis = saved + "%";
+}
+wireResizer();
+
+function afterOcrResult(text){
+  const has = !!otslRows(text);
+  $("#conv-sel").classList.toggle("hidden", !has);
+  if (has) $("#conv-sel").value = "raw";
+  window._ocrImages = sel.files.filter(f => f.kind === "image")
+    .map(f => ({ dataUrl: f.dataUrl, name: f.name }));
+  renderCompare();
+}
+
+// ── 识别历史(localStorage,最近 20 条) ──
+const HIST_KEY = "minicpm_history", HIST_MAX = 20;
+function loadHistory(){ try { return JSON.parse(localStorage.getItem(HIST_KEY)) || []; } catch(e){ return []; } }
+function saveHistory(entry){
+  let h = loadHistory();
+  h.unshift(entry);
+  if (h.length > HIST_MAX) h = h.slice(0, HIST_MAX);
+  try { localStorage.setItem(HIST_KEY, JSON.stringify(h)); } catch(e){}
+}
+function pushHistory(tag, text){
+  if (!text) return;
+  const truncated = text.length > 8000;
+  saveHistory({ ts: Date.now(), tag, text: text.slice(0, 8000), truncated });
+}
+function renderHistory(){
+  const panel = $("#history-list");
+  const h = loadHistory();
+  panel.innerHTML = "";
+  if (!h.length) { panel.innerHTML = '<p class="muted">暂无记录。识别一次图片/文档后会自动保存到这里。</p>'; return; }
+  h.forEach((it, i) => {
+    const d = new Date(it.ts);
+    const time = d.toLocaleString("zh-CN", { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit" });
+    const preview = (it.text || "").replace(/\s+/g, " ").slice(0, 60);
+    const row = document.createElement("div"); row.className = "hrow";
+    row.innerHTML = `<div class="hmeta"><span class="htag">${escHtml(it.tag)}</span>` +
+      `<span class="muted">${time}</span>` +
+      (it.truncated ? '<span class="muted">(文本已截断,全文见 outputs)</span>' : "") + `</div>` +
+      `<div class="hprev">${escHtml(preview)}${(it.text||"").length > 60 ? "…" : ""}</div>`;
+    row.onclick = () => {
+      $("#out-ocr").textContent = it.text;
+      window._ocrText = it.text;
+      $("#stat-ocr").textContent = `已载入历史记录(${time} · ${it.tag})`;
+      window._ocrImages = [];
+      renderCompare();
+      const has = !!otslRows(it.text);
+      $("#conv-sel").classList.toggle("hidden", !has);
+      if (has) $("#conv-sel").value = "raw";
+      $("#history-panel").classList.add("hidden");
+    };
+    const del = document.createElement("button"); del.className = "hdel"; del.textContent = "×"; del.title = "删除此条";
+    del.onclick = e => { e.stopPropagation(); const hh = loadHistory(); hh.splice(i, 1);
+      localStorage.setItem(HIST_KEY, JSON.stringify(hh)); renderHistory(); };
+    row.appendChild(del);
+    panel.appendChild(row);
+  });
+}
+$("#btn-history").onclick = () => {
+  const p = $("#history-panel");
+  p.classList.toggle("hidden");
+  if (!p.classList.contains("hidden")) renderHistory();
+};
+$("#history-clear").onclick = () => { localStorage.removeItem(HIST_KEY); renderHistory(); };
+
+// ── 完成通知(长任务) ──
+let _notifOk = false;
+function ensureNotify(){
+  if (!("Notification" in window)) return;
+  if (Notification.permission === "granted") { _notifOk = true; return; }
+  if (Notification.permission === "default") {
+    Notification.requestPermission().then(p => { _notifOk = p === "granted"; });
+  }
+}
+function notify(title, body){
+  if (!_notifOk) return;
+  try { new Notification(title, { body }); } catch(e){}
+}
+
+// ── OCR ──
+$("#cancel-ocr").onclick = async () => {
+  if (window._jobId) { try { await post("/api/pdf/cancel", {job_id: window._jobId}); } catch(e){} }
+};
+$("#btn-ocr").onclick = async () => {
+  if (!sel.files.length) return alert("请先选择图片 / PDF / Word 文档,或 Ctrl+V 粘贴截图");
+  ensureNotify();
+  busy($("#btn-ocr"), true);
+  const statEl = $("#stat-ocr");
+  window._jobId = null;
+  try {
+    const base = {task: $("#task").value,
+      custom_prompt: $("#custom-prompt").value, kie_fields: $("#kie-fields").value};
+    const only = sel.files[0];
+    let text, stat, histTag, metaKind = "image", metaPages = null;
+
+    if (sel.files.length === 1 && only.kind === "pdf") {
+      const pages = $("#pdf-pages").value.trim();
+      const dpi = +$("#pdf-dpi").value;
+      const st = await post("/api/pdf/start",
+        {...base, file_b64: only.b64, dpi, pages: pages || undefined});
+      window._jobId = st.job_id;
+      $("#cancel-ocr").classList.remove("hidden");
+      $("#pbar-ocr").style.display = "block"; $("#pbar-ocr-in").style.width = "0%";
+      let cur = st;
+      while (cur.status === "running") {
+        const scope = cur.total > cur.process_total
+          ? ` · 共 ${cur.total} 页,本次处理 ${cur.process_total} 页` : "";
+        statEl.textContent = `PDF 识别中: 第 ${cur.current}/${cur.process_total} 页${scope} · 已完成 ${cur.done} · ${cur.elapsed}s`;
+        await sleep(1200);
+        const r = await fetch("/api/pdf/status?job_id=" + window._jobId);
+        cur = await r.json();
+        $("#pbar-ocr-in").style.width =
+          (cur.process_total ? Math.round(cur.done / cur.process_total * 100) : 0) + "%";
+      }
+      const r2 = await fetch("/api/pdf/result?job_id=" + window._jobId);
+      const j = await r2.json();
+      if (j.status === "error") throw new Error(j.error || "任务失败");
+      text = j.text;
+      histTag = "PDF";
+      metaKind = "pdf"; metaPages = j.pages || null;
+      const limited = j.total > j.process_total
+        ? ` · 本次处理 ${j.process_total} 页` : "";
+      if (j.status === "done") notify("PDF 识别完成", `共 ${j.total} 页${limited},耗时 ${j.elapsed}s`);
+      else if (j.status === "cancelled") notify("PDF 识别已取消", `已完成 ${j.done}/${j.process_total} 页`);
+      stat = j.status === "cancelled"
+        ? `已取消:完成 ${j.done}/${j.process_total} 页,已完成部分保留`
+        : `PDF 共 ${j.total} 页,识别 ${j.done} 页${limited} · 总耗时 ${j.elapsed}s · 全文已存 outputs\\${j.job_id}.md`;
+    } else if (sel.files.length === 1 && only.kind === "docx") {
+      statEl.textContent = "解析文档中:Word 抽取正文/表格 + 内嵌图片 OCR…";
+      const j = await post("/api/ocr", {...base, file_b64: only.b64, filename: only.name});
+      text = j.text;
+      histTag = "Word";
+      metaKind = "docx";
+      notify("Word 识别完成", `耗时 ${j.elapsed}s`);
+      stat = `Word 正文/表格已直接抽取` +
+        (j.embedded_images_ocr ? `,内嵌图片已 OCR ${j.embedded_images_ocr} 张` : "") +
+        ` · 耗时 ${j.elapsed}s`;
+    } else {
+      const imgs = sel.files.filter(f => f.kind === "image");
+      const pre = {deskew: $("#pre-deskew").checked, enhance: $("#pre-enhance").checked,
+        denoise: $("#pre-denoise").checked, upscale: $("#pre-upscale").checked};
+      const hasPre = pre.deskew || pre.enhance || pre.denoise || pre.upscale;
+      const parts = []; const t0 = performance.now();
+      for (let i = 0; i < imgs.length; i++) {
+        statEl.textContent = `识别中 ${i + 1}/${imgs.length}: ${imgs[i].name}`;
+        const j = await post("/api/ocr", {...base, image_b64: imgs[i].b64,
+          ...(hasPre ? {preprocess: pre} : {})});
+        parts.push((imgs.length > 1 ? `## ${imgs[i].name}\n\n` : "") + (j.text || "(空)"));
+      }
+      text = parts.join("\n\n---\n\n");
+      histTag = imgs.length > 1 ? `批量 ${imgs.length} 张` : "图片";
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      if (imgs.length >= 3) notify("批量识别完成", `${imgs.length} 张,耗时 ${secs}s`);
+      stat = imgs.length > 1
+        ? `批量完成 ${imgs.length} 张 · 耗时 ${secs}s`
+        : `耗时 ${secs}s`;
+    }
+
+    if (stat) statEl.textContent = stat;
+    window._ocrText = text;
+    window._ocrMeta = {kind: metaKind, task: base.task, text, pages: metaPages};
+    displayOcrText();
+    afterOcrResult(text);
+    pushHistory(histTag, text);
+  } catch(e){ $("#out-ocr").textContent = "出错: " + e.message; statEl.textContent = ""; }
+  $("#pbar-ocr").style.display = "none";
+  $("#cancel-ocr").classList.add("hidden");
+  busy($("#btn-ocr"), false);
+};
+$("#copy-ocr").onclick = () => navigator.clipboard.writeText($("#out-ocr").textContent);
+function downloadText(filename, text){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], {type:"text/plain;charset=utf-8"}));
+  a.download = filename; a.click();
+}
+$("#dl-md").onclick = () => downloadText("ocr-result.md", $("#out-ocr").textContent);
+$("#dl-txt").onclick = () => downloadText("ocr-result.txt", $("#out-ocr").textContent);
+$("#dl-json").onclick = () => {
+  const m = window._ocrMeta || {kind:"image", task:"", text:$("#out-ocr").textContent, pages:null};
+  downloadText("ocr-result.json", JSON.stringify({
+    generated_at: new Date().toISOString(), kind: m.kind, task: m.task,
+    text: m.text, pages: m.pages || null,
+  }, null, 2));
+};
+async function downloadExport(fmt){
+  try {
+    const j = await post("/api/export", {format: fmt,
+      text: $("#out-ocr").textContent, task: $("#task").value});
+    const a = document.createElement("a");
+    a.href = "data:" + j.content_type + ";base64," + j.file_b64;
+    a.download = j.filename; a.click();
+  } catch(e){ alert("导出失败: " + e.message); }
+}
+$("#dl-docx").onclick = () => downloadExport("docx");
+$("#dl-xlsx").onclick = () => downloadExport("xlsx");
+
+// 敏感信息脱敏(身份证/银行卡/手机号)
+function maskSensitive(text){
+  return text
+    .replace(/\d{17}[\dXx]/g, m => m.slice(0, 6) + "**********" + m.slice(-2))
+    .replace(/\d{16,19}/g, m => m.slice(0, 4) + "********" + m.slice(-4))
+    .replace(/1[3-9]\d{9}/g, m => m.slice(0, 3) + "****" + m.slice(-4));
+}
+function displayOcrText(){
+  const t = window._ocrText || "";
+  const shown = $("#mask-toggle").checked ? maskSensitive(t) : t;
+  $("#out-ocr").textContent = shown || "(空结果)";
+}
+$("#mask-toggle").onchange = () => displayOcrText();
+$("#btn-sample").onclick = async () => {
+  const j = await (await fetch("/api/sample")).json();
+  sel.files = [{ name: "示例图.png", kind: "image",
+    dataUrl: "data:image/png;base64," + j.image_b64, b64: j.image_b64 }];
+  renderSelection();
+};
+
+// ── Score ──
+const scoreImg = {};
+function wireDropSingle(dropId, prevId, store){
+  const el = $(dropId);
+  const pick = async (f) => {
+    const dataUrl = await readDataUrl(f);
+    store.b64 = dataUrl.split(",")[1];
+    $(prevId).innerHTML = `<img src="${dataUrl}">`;
+  };
+  el.onclick = () => { const i = document.createElement("input");
+    i.type = "file"; i.accept = "image/png,image/jpeg,image/webp";
+    i.onchange = () => { if (i.files[0]) pick(i.files[0]); }; i.click(); };
+  el.ondragover = e => { e.preventDefault(); el.classList.add("hover"); };
+  el.ondragleave = () => el.classList.remove("hover");
+  el.ondrop = e => { e.preventDefault(); el.classList.remove("hover");
+    if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); };
+}
+wireDropSingle("#drop-score", "#prev-score", scoreImg);
+wireDropSingle("#drop-pipe", "#prev-pipe", {});
+
+$("#fill-last").onclick = () => {
+  if (!window._ocrText) return alert("还没有识别结果:请先在『文字识别』页识别一次图片/文档");
+  $("#cand").value = window._ocrText;
+};
+function renderScoreResults(j){
+  const list = $("#score-list");
+  list.innerHTML = ""; list.style.display = "block";
+  j.results.forEach((r, i) => {
+    const row = document.createElement("div");
+    row.className = "srow" + (i === j.best_index ? " best" : "");
+    const scoreTxt = r.score === null ? "—" : r.score.toFixed(4);
+    const pct = r.score === null ? 0 : Math.round(Math.min(1, r.score) * 100);
+    const color = r.score === null ? "#9ca3af"
+      : r.score >= .9 ? "var(--ok)" : r.score >= THRESH ? "var(--warn)" : "var(--bad)";
+    const preview = (r.candidate || "").replace(/\s+/g, " ").slice(0, 80);
+    const bestTag = i === j.best_index ? " <span class='sbest'>★ 最佳</span>" : "";
+    row.innerHTML = `<div class="shead"><span class="sname">候选 ${i + 1}${bestTag}</span>` +
+      `<span class="snum" style="color:${color}">${scoreTxt}</span></div>` +
+      `<div class="sbar"><div class="sbar-in" style="width:${pct}%;background:${color}"></div></div>` +
+      `<div class="scand">${escHtml(preview)}${r.candidate && r.candidate.length > 80 ? "…" : ""}</div>`;
+    list.appendChild(row);
+  });
+  const best = j.results[j.best_index];
+  if (best && best.render_image_b64) {
+    $("#render-hint").style.display = "block";
+    $("#render-prev").style.display = "block";
+    $("#render-prev").src = "data:image/png;base64," + best.render_image_b64;
+  } else { $("#render-hint").style.display = "none"; $("#render-prev").style.display = "none"; }
+  $("#score-verdict").textContent =
+    `共 ${j.count} 个候选 · 最佳: 候选 ${j.best_index + 1} · 当前阈值 ${THRESH}`;
+  $("#out-score").textContent = JSON.stringify(j, null, 2);
+}
+$("#btn-score").onclick = async () => {
+  if (!scoreImg.b64) return alert("请先选择原始区域图");
+  const raw = $("#cand").value;
+  if (!raw.trim()) return alert("请先粘贴候选 OCR 文本");
+  busy($("#btn-score"), true);
+  $("#out-score").textContent = "评分中…";
+  try {
+    const cands = raw.split(/^\s*---+\s*$/m).map(s => s.trim()).filter(Boolean);
+    const j = await post("/api/score", {image_b64: scoreImg.b64,
+      candidates: cands, category: $("#cat").value});
+    renderScoreResults(j);
+  } catch(e){ $("#out-score").textContent = "出错: " + e.message; }
+  busy($("#btn-score"), false);
+};
+
+// ── Pipeline ──
+$("#btn-pipe").onclick = async () => {
+  const img = $("#prev-pipe img");
+  if (!img) return alert("请先选择图片");
+  ensureNotify();
+  const b64 = img.src.split(",")[1];
+  busy($("#btn-pipe"), true);
+  $("#out-pipe").textContent = "识别 → 渲染 → 评分 执行中…";
+  $("#stat-pipe").textContent = "";
+  try {
+    const j = await post("/api/pipeline", {image_b64: b64, task: $("#ptask").value,
+      category: $("#pcat").value});
+    $("#out-pipe").textContent = "【识别结果】\n" + (j.ocr.text || "(空)") +
+      "\n\n【评分原始输出】\n" + JSON.stringify(j.score.raw, null, 2);
+    $("#pipe-score").style.display = "block";
+    $("#pscore-num").textContent = j.score.score === null ? "-" : j.score.score.toFixed(4);
+    $("#pscore-num").style.color = j.score.score === null ? "#6b7280"
+      : j.score.score >= .9 ? "var(--ok)" : j.score.score >= THRESH ? "var(--warn)" : "var(--bad)";
+    const badge = $("#pscore-badge"); badge.innerHTML = "";
+    if (j.score.score !== null) badge.appendChild(badgeOf(j.score.score));
+    $("#stat-pipe").textContent = `识别 ${j.ocr.elapsed}s · 评分 ${j.score.elapsed}s`;
+    pushHistory("流水线", j.ocr.text);
+  } catch(e){ $("#out-pipe").textContent = "出错: " + e.message; }
+  busy($("#btn-pipe"), false);
+};
+$("#copy-pipe").onclick = () => navigator.clipboard.writeText($("#out-pipe").textContent);
+
+// ── health ──
+async function poll(){
+  try { const j = await (await fetch("/api/health")).json();
+    const idle = !!j.idle_enabled;
+    $("#dot-ocr").className = "dot " + (j.ocr ? "ok" : (idle ? "idle" : "bad"));
+    $("#dot-jev").className = "dot " + (j.jev ? "ok" : (idle ? "idle" : "bad"));
+    $("#pill-ocr").title = j.ocr ? "识别服务运行中" : (idle ? "识别服务已休眠(下次识别自动唤醒)" : "识别服务不可用");
+    $("#pill-jev").title = j.jev ? "评分服务运行中" : (idle ? "评分服务已休眠(下次评分自动唤醒)" : "评分服务不可用");
+    $("#ports").textContent = `识别服务 OpenAI 接口:  http://127.0.0.1:${j.ocr_port}/v1/chat/completions\n评分服务决策接口:      http://127.0.0.1:${j.jev_port}/v1/systemone\nWebUI:                http://127.0.0.1:${j.webui_port}/\n空闲休眠:              ${idle ? "开启 · 闲置 " + j.idle_seconds + " 秒后自动释放显存" : "关闭"}`;
+  } catch(e){ $("#dot-ocr").className = "dot bad"; $("#dot-jev").className = "dot bad"; }
+}
+poll(); setInterval(poll, 5000);
+
+// ── API 调试 ──
+const API_DEFS = {
+  "/api/health": {method:"GET", args:{}},
+  "/api/sample": {method:"GET", args:{}},
+  "/api/ocr": {method:"POST", args:{image_b64:"SAMPLE", task:"text", custom_prompt:"", kie_fields:""}},
+  "/api/score": {method:"POST", args:{image_b64:"SAMPLE", category:"text", candidates:["候选1","候选2"]}},
+  "/api/pipeline": {method:"POST", args:{image_b64:"SAMPLE", task:"text", category:"text"}},
+  "/api/pdf/start": {method:"POST", args:{file_b64:"(PDF的base64)", task:"text", dpi:130, pages:""}},
+  "/api/pdf/status": {method:"GET", args:{job_id:"(任务号)"}},
+  "/api/pdf/result": {method:"GET", args:{job_id:"(任务号)"}},
+  "/api/pdf/cancel": {method:"POST", args:{job_id:"(任务号)"}},
+};
+$("#dbg-api").onchange = e => {
+  $("#dbg-args").value = JSON.stringify(API_DEFS[e.target.value].args, null, 2);
+};
+$("#dbg-args").value = JSON.stringify(API_DEFS["/api/health"].args, null, 2);
+async function replaceSample(args){
+  const walk = async o => {
+    if (Array.isArray(o)) { for (const x of o) await walk(x); return; }
+    if (o && typeof o === "object")
+      for (const k of Object.keys(o)) {
+        if ((k === "image_b64" || k === "file_b64") && o[k] === "SAMPLE") {
+          const s = await (await fetch("/api/sample")).json();
+          o[k] = s.image_b64;
+        } else await walk(o[k]);
+      }
+  };
+  await walk(args);
+}
+$("#dbg-send").onclick = async () => {
+  const path = $("#dbg-api").value;
+  const def = API_DEFS[path];
+  let args;
+  try { args = JSON.parse($("#dbg-args").value); }
+  catch(e){ return alert("参数 JSON 格式错误: " + e.message); }
+  await replaceSample(args);
+  const t0 = performance.now();
+  $("#dbg-out").textContent = "请求中…";
+  $("#dbg-stat").textContent = "";
+  try {
+    let resp;
+    if (def.method === "GET") {
+      const qs = new URLSearchParams(args).toString();
+      resp = await fetch(path + (qs ? "?" + qs : ""));
+    } else {
+      resp = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify(args)});
+    }
+    const j = await resp.json().catch(() => ({_raw: "(非 JSON 响应,可能是空/HTML)"}));
+    const ms = Math.round(performance.now() - t0);
+    $("#dbg-out").textContent = JSON.stringify(j, null, 2);
+    $("#dbg-stat").textContent = `HTTP ${resp.status} · ${ms}ms`;
+  } catch(e){
+    $("#dbg-out").textContent = "请求失败: " + e.message;
+    $("#dbg-stat").textContent = "";
+  }
+};
+
+// ── 识别预设 ──
+const PRESET_KEY = "minicpm_presets";
+function loadPresets(){ try { return JSON.parse(localStorage.getItem(PRESET_KEY)) || {}; } catch(e){ return {}; } }
+function renderPresets(){
+  const sel = $("#preset-sel");
+  const ps = loadPresets();
+  sel.innerHTML = '<option value="">(无预设)</option>';
+  Object.keys(ps).forEach(k => {
+    const o = document.createElement("option"); o.value = k; o.textContent = k;
+    sel.appendChild(o);
+  });
+}
+function collectParams(){
+  return {task: $("#task").value, kie_fields: $("#kie-fields").value,
+    custom_prompt: $("#custom-prompt").value, dpi: $("#pdf-dpi").value,
+    pages: $("#pdf-pages").value, deskew: $("#pre-deskew").checked,
+    enhance: $("#pre-enhance").checked, denoise: $("#pre-denoise").checked,
+    upscale: $("#pre-upscale").checked};
+}
+function applyParams(p){
+  $("#task").value = p.task || "text";
+  $("#task").onchange({target: $("#task")});
+  $("#kie-fields").value = p.kie_fields || "";
+  $("#custom-prompt").value = p.custom_prompt || "";
+  $("#pdf-dpi").value = p.dpi || "130";
+  $("#pdf-pages").value = p.pages || "";
+  $("#pre-deskew").checked = !!p.deskew;
+  $("#pre-enhance").checked = p.enhance !== false;
+  $("#pre-denoise").checked = !!p.denoise;
+  $("#pre-upscale").checked = !!p.upscale;
+}
+$("#preset-sel").onchange = e => {
+  if (!e.target.value) return;
+  const p = loadPresets()[e.target.value];
+  if (p) applyParams(p);
+};
+$("#preset-save").onclick = () => {
+  const name = prompt("预设名称:");
+  if (!name) return;
+  const ps = loadPresets();
+  ps[name] = collectParams();
+  localStorage.setItem(PRESET_KEY, JSON.stringify(ps));
+  renderPresets(); $("#preset-sel").value = name;
+};
+$("#preset-del").onclick = () => {
+  const name = $("#preset-sel").value;
+  if (!name) return alert("请先在预设列表里选中要删除的那一项");
+  const ps = loadPresets();
+  delete ps[name];
+  localStorage.setItem(PRESET_KEY, JSON.stringify(ps));
+  renderPresets();
+};
+renderPresets();
+
+// ── 批量质检 ──
+const qaSel = { files: [] };
+function renderQaSelection(){
+  const p = $("#prev-qa");
+  p.innerHTML = "";
+  qaSel.files.forEach(f => {
+    const im = document.createElement("img"); im.src = f.dataUrl;
+    im.style.maxWidth = "80px"; im.style.maxHeight = "60px"; im.style.margin = "4px";
+    p.appendChild(im);
+  });
+}
+async function qaAddFiles(fileList){
+  const files = Array.from(fileList).filter(f => /\.(png|jpe?g|webp|bmp)$/i.test(f.name));
+  const entries = [];
+  for (const f of files) {
+    const dataUrl = await readDataUrl(f);
+    entries.push({name: f.name, kind: "image", dataUrl, b64: dataUrl.split(",")[1]});
+  }
+  qaSel.files = entries;
+  renderQaSelection();
+}
+$("#drop-qa").onclick = () => {
+  const i = document.createElement("input");
+  i.type = "file"; i.multiple = true; i.accept = "image/png,image/jpeg,image/webp";
+  i.onchange = () => { if (i.files.length) qaAddFiles(i.files); };
+  i.click();
+};
+$("#drop-qa").ondragover = e => { e.preventDefault(); $("#drop-qa").classList.add("hover"); };
+$("#drop-qa").ondragleave = () => $("#drop-qa").classList.remove("hover");
+$("#drop-qa").ondrop = async e => {
+  e.preventDefault(); $("#drop-qa").classList.remove("hover");
+  const items = e.dataTransfer.items;
+  if (items && items.length && items[0].webkitGetAsEntry) {
+    const files = [];
+    for (const it of items) {
+      const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+      if (entry) await readEntry(entry, files);
+    }
+    if (files.length) qaAddFiles(files);
+  } else if (e.dataTransfer.files.length) qaAddFiles(e.dataTransfer.files);
+};
+function qaTag(score, th){
+  if (score === null) return '<span class="qatag">失败</span>';
+  if (score >= 0.9) return '<span class="qatag ok">可信</span>';
+  if (score >= th) return '<span class="qatag warn">复核</span>';
+  return '<span class="qatag bad">可疑</span>';
+}
+function renderQaSummary(rows, th){
+  const box = $("#qa-summary");
+  const n = rows.length;
+  const suspicious = rows.filter(r => r.suspicious).length;
+  let html = `<p class="muted">共 ${n} 张 · 可疑 ${suspicious} 张(阈值 ${th})</p>`;
+  html += '<table class="qatable"><tr><th>#</th><th>文件名</th><th>得分</th><th>判定</th><th>摘要</th></tr>';
+  rows.forEach((r, i) => {
+    const scoreTxt = r.score === null ? "—" : r.score.toFixed(4);
+    const preview = (r.text || r.error || "").replace(/\s+/g, " ").slice(0, 40);
+    html += `<tr><td>${i+1}</td><td>${escHtml(r.name)}</td><td>${scoreTxt}</td>` +
+      `<td>${qaTag(r.score, th)}</td><td>${escHtml(preview)}</td></tr>`;
+  });
+  html += '</table>';
+  box.innerHTML = html;
+  const lines = ['<otsl><ecel><fcel>文件名<fcel>得分<fcel>判定<nl>'];
+  rows.forEach(r => {
+    const verdict = r.score === null ? "失败" : r.score >= 0.9 ? "可信" : r.score >= th ? "复核" : "可疑";
+    lines.push(`<ecel><fcel>${r.name.replace(/\|/g, "\\|")}<fcel>${r.score === null ? "—" : r.score.toFixed(4)}<fcel>${verdict}<nl>`);
+  });
+  lines.push('</otsl>');
+  window._qaOtsl = lines.join("");
+  $("#out-qa").textContent = rows.map((r, i) =>
+    `[${i+1}] ${r.name} 得分=${r.score === null ? "—" : r.score.toFixed(4)}\n${(r.text || r.error || "").slice(0, 200)}`).join("\n\n---\n\n");
+}
+$("#btn-qa").onclick = async () => {
+  if (!qaSel.files.length) return alert("请先选择多张图片");
+  ensureNotify();
+  busy($("#btn-qa"), true);
+  const task = $("#qatask").value, cat = $("#qacat").value;
+  const th = Math.max(0, Math.min(1, parseFloat($("#qath").value) || 0.5));
+  const imgs = qaSel.files.filter(f => f.kind === "image");
+  const rows = [];
+  for (let i = 0; i < imgs.length; i++) {
+    $("#qa-stat").textContent = `质检中 ${i+1}/${imgs.length}: ${imgs[i].name}`;
+    try {
+      const j = await post("/api/pipeline", {image_b64: imgs[i].b64, task, category: cat});
+      rows.push({name: imgs[i].name, score: j.score.score, text: j.ocr.text,
+        suspicious: j.score.score !== null && j.score.score < th});
+    } catch(e) {
+      rows.push({name: imgs[i].name, score: null, text: "", error: e.message, suspicious: true});
+    }
+  }
+  renderQaSummary(rows, th);
+  window._qaRows = rows;
+  const sus = rows.filter(r => r.suspicious).length;
+  $("#qa-stat").textContent = `完成 ${rows.length} 张 · 可疑 ${sus} 张`;
+  notify("批量质检完成", `${rows.length} 张,可疑 ${sus} 张`);
+  busy($("#btn-qa"), false);
+};
+$("#qa-export-md").onclick = () => {
+  if (!window._qaRows) return alert("先执行一次质检");
+  const md = window._qaRows.map((r, i) =>
+    `| ${i+1} | ${r.name} | ${r.score === null ? "—" : r.score.toFixed(4)} | ${r.suspicious ? "可疑" : "通过"} |`).join("\n");
+  downloadText("质检汇总.md", "| # | 文件名 | 得分 | 判定 |\n| --- | --- | --- | --- |\n" + md);
+};
+$("#qa-export-xlsx").onclick = async () => {
+  if (!window._qaOtsl) return alert("先执行一次质检");
+  try {
+    const j = await post("/api/export", {format: "xlsx", text: window._qaOtsl});
+    const a = document.createElement("a");
+    a.href = "data:" + j.content_type + ";base64," + j.file_b64;
+    a.download = "质检汇总.xlsx"; a.click();
+  } catch(e){ alert("导出失败: " + e.message); }
+};
+
+// ── GPU 监控 ──
+const gpuHistory = [];
+function drawGpuChart(){
+  const c = $("#gpu-chart");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const cs = getComputedStyle(document.documentElement);
+  const grid = cs.getPropertyValue("--line").trim() || "#e5e7eb";
+  const line = cs.getPropertyValue("--brand").trim() || "#3b6ef6";
+  ctx.strokeStyle = grid; ctx.lineWidth = 1;
+  for (let y = 0; y <= 4; y++) {
+    ctx.beginPath(); ctx.moveTo(0, H*y/4); ctx.lineTo(W, H*y/4); ctx.stroke();
+  }
+  if (gpuHistory.length < 2) return;
+  const maxV = Math.max(100, ...gpuHistory);
+  ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.beginPath();
+  gpuHistory.forEach((v, i) => {
+    const x = i/(gpuHistory.length-1)*W;
+    const y = H - (v/maxV)*(H-12) - 6;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.stroke();
+}
+let gpuBusy = false;
+async function pollGpu(){
+  if (document.hidden || gpuBusy) return;  // 后台/上一轮未完成时不重复调用 nvidia-smi
+  gpuBusy = true;
+  try {
+    const j = await (await fetch("/api/gpu")).json();
+    const vt = $("#vram-text"), vp = $("#pill-vram");
+    if (!j.available) {
+      $("#gpu-mem").textContent = "无 GPU";
+      vt.textContent = "无 GPU"; vt.className = ""; vp.title = "未检测到可用 GPU";
+      return;
+    }
+    $("#gpu-mem").textContent = `${(j.memory_used_mb/1024).toFixed(1)}/${(j.memory_total_mb/1024).toFixed(1)} GB`;
+    $("#gpu-temp").textContent = j.temperature_c != null ? j.temperature_c + "°C" : "--";
+    $("#gpu-util").textContent = j.utilization_pct != null ? j.utilization_pct + "%" : "--";
+    $("#gpu-mem-bar").style.width = j.memory_pct + "%";
+    vt.textContent = `${(j.memory_used_mb/1024).toFixed(1)} / ${(j.memory_total_mb/1024).toFixed(1)} GB`;
+    vt.className = j.memory_pct >= 93 ? "bad" : j.memory_pct >= 85 ? "warn" : "";
+    vp.title = `显存占用 ${j.memory_pct}%` + (j.temperature_c != null ? ` · ${j.temperature_c}°C` : "");
+    gpuHistory.push(j.memory_pct);
+    if (gpuHistory.length > 90) gpuHistory.shift();
+    drawGpuChart();
+  } catch(e){
+  } finally {
+    gpuBusy = false;
+  }
+}
+pollGpu(); setInterval(pollGpu, 2000);
+</script>
+</body>
+</html>

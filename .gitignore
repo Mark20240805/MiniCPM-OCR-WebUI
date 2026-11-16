@@ -1,0 +1,18 @@
+# 运行时生成 / 下载的目录与文件（不纳入版本控制）
+models/
+llamacpp/
+runtime/
+outputs/
+logs/
+
+# 下载脚本的临时文件
+_python_embed.zip
+_llama.zip
+_cudart.zip
+_get-pip.py
+_pipcache/
+
+# Python 缓存
+__pycache__/
+*.pyc
+*.pyo

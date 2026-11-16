@@ -26,6 +26,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -37,6 +38,23 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
+
+
+def _safe_stdio() -> None:
+    """非中文 locale 的 Windows 上打印中文会抛 UnicodeEncodeError,这里兜底。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is None:
+                continue
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+_safe_stdio()
 
 try:
     import pypdfium2 as pdfium  # PDF 页面渲染(BSD/Apache,宽松许可)

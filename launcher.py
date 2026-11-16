@@ -32,6 +32,23 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+
+def _safe_stdio() -> None:
+    """非中文 locale 的 Windows 上打印中文会抛 UnicodeEncodeError,这里兜底。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is None:
+                continue
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+_safe_stdio()
+
 BASE = Path(__file__).resolve().parent
 RUNTIME_PY = BASE / "runtime" / "python.exe"
 LLAMA_SERVER = BASE / "llamacpp" / "llama-server.exe"

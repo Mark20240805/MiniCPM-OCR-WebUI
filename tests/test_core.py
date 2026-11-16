@@ -35,9 +35,11 @@ import setup_download as sd          # noqa: E402
 try:
     import server as srv             # noqa: E402
     _SRV_ERR = None
-except Exception as exc:             # 缺 Pillow / pypdfium2 时跳过相关用例
+except ImportError as exc:           # 缺 Pillow / pypdfium2 等依赖时跳过相关用例
     srv = None
     _SRV_ERR = exc
+# 其他异常(NameError / SyntaxError 等)不捕获:那是真 bug,应该让测试直接失败,
+# 而不是悄无声息地跳过 8 个用例。
 
 
 class PageSpecTest(unittest.TestCase):

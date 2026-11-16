@@ -19,12 +19,21 @@ jobs:
     name: Windows / Python 3.12
     runs-on: windows-latest
     timeout-minutes: 15
+    env:
+      # runner 是英文 locale(cp1252),中文输出会抛 UnicodeEncodeError
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Show environment
+        run: |
+          python -V
+          python -c "import sys, locale; print('stdout', sys.stdout.encoding, '| fs', sys.getfilesystemencoding(), '| locale', locale.getpreferredencoding(False))"
 
       # 版本范围与 setup_download.py 的 PIP_DEPS 保持一致
       - name: Install dependencies

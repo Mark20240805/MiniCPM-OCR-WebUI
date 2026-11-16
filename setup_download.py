@@ -47,6 +47,27 @@ LLAMACPP = os.path.join(BASE, "llamacpp")
 MODELS = os.path.join(BASE, "models")
 PIP_CACHE = os.path.join(BASE, "_pipcache")   # pip 下载缓存(装完即删)
 
+
+def _safe_stdio() -> None:
+    """输出兜底:非中文 locale 的 Windows 上打印中文会抛 UnicodeEncodeError。
+
+    重定向到管道/日志(CI、teeing)时改用 UTF-8;直接写控制台时保持原编码,
+    只把无法表示的字符替换掉。否则一个进度条就能把整个下载流程打断。
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is None:
+                continue
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
+_safe_stdio()
+
 # ─────────────────────────── 可调参数 ───────────────────────────
 PY_VER = "3.12.10"                 # 便携 Python 版本(3.12.14+ 的 ftp 目录暂无 Windows 二进制)
 LLAMA_TAG = "b12359"              # llama.cpp 版本(已验证支持 MiniCPM-OCR-Jev)

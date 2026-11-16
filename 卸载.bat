@@ -103,21 +103,27 @@ call :killpids
 
 echo   Removing folder ...
 rem  This .bat cannot delete the folder it is running from (cmd keeps the
-rem  file open), so write a tiny deleter into %TEMP% and start it there:
-rem  it waits for this window to close, then removes the folder.
+rem  file open), so write a tiny deleter into %TEMP% and run it detached.
+rem  It MUST be launched through "cmd /c": starting a .bat directly makes
+rem  cmd open an interactive shell that stays at the prompt after the
+rem  script ends, leaving a black window behind.
 set "DEL=%TEMP%\_minicpm_uninstall.bat"
 > "%DEL%" echo @echo off
+>>"%DEL%" echo title MiniCPM-OCR - finishing uninstall
 >>"%DEL%" echo cd /d "%%TEMP%%"
 >>"%DEL%" echo ping -n 3 127.0.0.1 ^>nul 2^>nul
 >>"%DEL%" echo rd /s /q "%~dp0."
->>"%DEL%" echo if exist "%~dp0." rd /s /q "%~dp0." ^>nul 2^>nul
->>"%DEL%" echo if exist "%~dp0." echo [WARN] something still holds a file there
+>>"%DEL%" echo if not exist "%~dp0." goto done
+>>"%DEL%" echo echo [WARN] some files are still in use - close Explorer or editor windows in that folder, then delete it by hand
+>>"%DEL%" echo ping -n 9 127.0.0.1 ^>nul 2^>nul
+>>"%DEL%" echo :done
 >>"%DEL%" echo (goto^) 2^>nul ^& del /q "%%~f0" 2^>nul
-start "" /min "%DEL%"
+>>"%DEL%" echo exit
+start "" /min cmd /c ""%DEL%""
 
 echo.
-echo   Done. This window can be closed; the folder disappears in about
-echo   two seconds (a minimized window finishes the job).
+echo   Done. A small console window finishes the removal in about two
+echo   seconds and closes itself; this window can be closed now.
 echo.
 exit /b 0
 

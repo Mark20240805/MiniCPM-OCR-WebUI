@@ -209,5 +209,44 @@ class ImageGuardTest(unittest.TestCase):
             srv.MAX_IMAGE_PIXELS = old
 
 
+class DropZoneTest(unittest.TestCase):
+    """拖放区的类型过滤守卫。
+
+    资源管理器拖入走 webkitGetAsEntry(),点击选文件走 dataTransfer.files。
+    两条路径必须用同一个过滤函数:曾经只有前者放行图片,导致 PDF / Word
+    拖入后没有任何反应,而点击选文件却正常。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(ROOT, "app", "index.html"), encoding="utf-8") as f:
+            cls.html = f.read()
+
+    def test_both_drop_paths_share_one_filter(self):
+        self.assertIn("const ACCEPT_OCR", self.html)
+        self.assertIn("const ACCEPT_IMG", self.html)
+        # 识别页必须放行 PDF 与 Word,评分/质检页只收图片
+        ocr = self.html.split("const ACCEPT_OCR", 1)[1].split("\n", 1)[0]
+        img = self.html.split("const ACCEPT_IMG", 1)[1].split("\n", 1)[0]
+        for ext in ("png", "pdf", "docx"):
+            self.assertIn(ext, ocr)
+        self.assertIn("png", img)
+        self.assertNotIn("pdf", img)
+
+    def test_entry_path_uses_same_accept_argument(self):
+        self.assertIn("async function readEntry(entry, out, accept)", self.html)
+        self.assertIn("async function filesFromDrop(e, accept)", self.html)
+        self.assertNotIn("ondragover =", self.html)   # 旧的分散实现已移除
+        self.assertNotIn("ondrop =", self.html)
+        self.assertIn("addEventListener(\"dragenter\"", self.html)
+        self.assertIn("addEventListener(\"drop\"", self.html)
+
+    def test_all_four_drop_zones_are_wired(self):
+        for selector in ("#drop-ocr", "#drop-score", "#drop-pipe", "#drop-qa"):
+            self.assertIn(selector, self.html)
+        # 定义 1 + 识别页 / 质检页 / 通用单图组件各 1(评分与流水线共用后者)
+        self.assertEqual(self.html.count("wireDrop("), 4)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

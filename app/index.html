@@ -86,6 +86,7 @@ display:flex;flex-direction:column}
 .drop{border:1.5px dashed var(--drop-line);border-radius:var(--radius);padding:24px 16px;text-align:center;
 color:var(--sub);cursor:pointer;font-size:13px;background:var(--surface-2);transition:.15s}
 .drop.hover{border-color:var(--accent);background:var(--accent-soft)}
+.dropmsg{margin-top:8px;font-size:12px}
 .drop img{max-width:100%;max-height:220px;border-radius:var(--radius-sm);margin-top:10px;border:1px solid var(--line)}
 .filechip{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);
 border-radius:var(--radius-sm);padding:5px 11px;margin:10px 4px 0;font-size:12.5px;color:var(--ink)}
@@ -584,42 +585,102 @@ $("#drop-ocr").onclick = () => {
   i.onchange = () => { if (i.files.length) addFiles(i.files); };
   i.click();
 };
-$("#drop-ocr").ondragover = e => { e.preventDefault(); $("#drop-ocr").classList.add("hover"); };
-$("#drop-ocr").ondragleave = () => $("#drop-ocr").classList.remove("hover");
-async function readEntry(entry, out){
+// ── 通用拖放 ──
+// 资源管理器拖入的文件会带 webkitGetAsEntry()(可能是文件夹),其余来源只有 files。
+// 两条路径必须用同一套类型过滤,否则 PDF / Word 会在文件夹递归时被静默丢掉。
+const ACCEPT_OCR = n => /\.(png|jpe?g|webp|bmp|pdf|docx)$/i.test(n);
+const ACCEPT_IMG = n => /\.(png|jpe?g|webp|bmp)$/i.test(n);
+
+async function readEntry(entry, out, accept){
   if (entry.isFile) {
-    const f = await new Promise(res => entry.file(res));
-    if (/\.(png|jpe?g|webp|bmp)$/i.test(f.name)) out.push(f);
+    let f;
+    try { f = await new Promise((res, rej) => entry.file(res, rej)); }
+    catch (_) { return; }               // 单条目读取失败不影响其余文件
+    if (f && accept(f.name)) out.push(f);
     return;
   }
   if (entry.isDirectory) {
     const reader = entry.createReader();
-    const batches = [];
-    const readBatch = () => new Promise(res => {
-      reader.readEntries(entries => {
-        if (entries.length) { batches.push(...entries); readBatch(); }
+    const all = [];
+    await new Promise(res => {
+      const next = () => reader.readEntries(list => {
+        if (list && list.length) { all.push(...list); next(); }
         else res();
-      });
+      }, res);
+      next();
     });
-    await readBatch();
-    for (const e of batches) await readEntry(e, out);
+    for (const sub of all) await readEntry(sub, out, accept);
   }
 }
-$("#drop-ocr").ondrop = async e => {
-  e.preventDefault(); $("#drop-ocr").classList.remove("hover");
-  const items = e.dataTransfer.items;
+
+async function filesFromDrop(e, accept){
+  const dt = e.dataTransfer;
+  const items = dt && dt.items;
   if (items && items.length && items[0].webkitGetAsEntry) {
-    const files = [];
+    const out = [];
     for (const it of items) {
-      const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
-      if (entry) await readEntry(entry, files);
-      else { const f = it.getAsFile(); if (f) files.push(f); }
+      let entry = null;
+      try { entry = it.webkitGetAsEntry && it.webkitGetAsEntry(); } catch (_) {}
+      if (entry) await readEntry(entry, out, accept);
+      else {
+        let f = null;
+        try { f = it.getAsFile && it.getAsFile(); } catch (_) {}
+        if (f && accept(f.name)) out.push(f);
+      }
     }
-    if (files.length) addFiles(files);
-  } else if (e.dataTransfer.files.length) {
-    addFiles(e.dataTransfer.files);
+    if (out.length) return out;
   }
-};
+  return Array.from((dt && dt.files) || []).filter(f => accept(f.name));
+}
+
+function flashDrop(el, msg, bad){
+  let n = el.querySelector(":scope > .dropmsg");
+  if (!n) { n = document.createElement("div"); n.className = "dropmsg"; el.appendChild(n); }
+  n.textContent = msg;
+  n.style.color = bad ? "var(--bad)" : "var(--ok)";
+  clearTimeout(el._dropMsgTimer);
+  el._dropMsgTimer = setTimeout(() => n.remove(), 4000);
+}
+
+function wireDrop(el, accept, onFiles){
+  let depth = 0;
+  el.addEventListener("dragenter", e => {
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = "copy"; } catch (_) {}
+    depth++; el.classList.add("hover");
+  });
+  el.addEventListener("dragover", e => {
+    e.preventDefault();
+    try { e.dataTransfer.dropEffect = "copy"; } catch (_) {}
+    el.classList.add("hover");
+  });
+  el.addEventListener("dragleave", () => {
+    depth = Math.max(0, depth - 1);
+    if (!depth) el.classList.remove("hover");
+  });
+  el.addEventListener("drop", async e => {
+    e.preventDefault(); depth = 0; el.classList.remove("hover");
+    const files = await filesFromDrop(e, accept);
+    if (!files.length) {
+      flashDrop(el, "没有可用文件:请拖入图片 / PDF / Word(.docx)", true);
+      return;
+    }
+    await onFiles(files);
+    flashDrop(el, "已添加 " + files.length + " 个文件");
+  });
+}
+
+// 拖到区域外时不要触发浏览器默认的"打开文件"
+document.addEventListener("dragover", e => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files") &&
+      (!e.target.closest || !e.target.closest(".drop"))) e.preventDefault();
+});
+document.addEventListener("drop", e => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files") &&
+      (!e.target.closest || !e.target.closest(".drop"))) e.preventDefault();
+});
+
+wireDrop($("#drop-ocr"), ACCEPT_OCR, addFiles);
 
 // ── 剪贴板粘贴截图 ──
 document.addEventListener("paste", e => {
@@ -995,10 +1056,7 @@ function wireDropSingle(dropId, prevId, store){
   el.onclick = () => { const i = document.createElement("input");
     i.type = "file"; i.accept = "image/png,image/jpeg,image/webp";
     i.onchange = () => { if (i.files[0]) pick(i.files[0]); }; i.click(); };
-  el.ondragover = e => { e.preventDefault(); el.classList.add("hover"); };
-  el.ondragleave = () => el.classList.remove("hover");
-  el.ondrop = e => { e.preventDefault(); el.classList.remove("hover");
-    if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); };
+  wireDrop(el, ACCEPT_IMG, files => pick(files[0]));
 }
 wireDropSingle("#drop-score", "#prev-score", scoreImg);
 wireDropSingle("#drop-pipe", "#prev-pipe", {});
@@ -1229,20 +1287,7 @@ $("#drop-qa").onclick = () => {
   i.onchange = () => { if (i.files.length) qaAddFiles(i.files); };
   i.click();
 };
-$("#drop-qa").ondragover = e => { e.preventDefault(); $("#drop-qa").classList.add("hover"); };
-$("#drop-qa").ondragleave = () => $("#drop-qa").classList.remove("hover");
-$("#drop-qa").ondrop = async e => {
-  e.preventDefault(); $("#drop-qa").classList.remove("hover");
-  const items = e.dataTransfer.items;
-  if (items && items.length && items[0].webkitGetAsEntry) {
-    const files = [];
-    for (const it of items) {
-      const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
-      if (entry) await readEntry(entry, files);
-    }
-    if (files.length) qaAddFiles(files);
-  } else if (e.dataTransfer.files.length) qaAddFiles(e.dataTransfer.files);
-};
+wireDrop($("#drop-qa"), ACCEPT_IMG, qaAddFiles);
 function qaTag(score, th){
   if (score === null) return '<span class="qatag">失败</span>';
   if (score >= 0.9) return '<span class="qatag ok">可信</span>';

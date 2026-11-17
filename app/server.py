@@ -496,34 +496,107 @@ def preprocess_image(img_bytes: bytes, options: dict) -> bytes:
 
 # ────────────────────────── 导出 Word / Excel ──────────────────────────
 
+# OTSL 表格标记。表格之外还有正文时必须分段处理,不能整篇只留表格。
+_OTSL_TAG = re.compile(r"</?(?:otsl|nl|fcel|ecel|lcel|ucel|xcel|bcel)>", re.I)
+_PAGE_MARK = re.compile(r"^<!--\s*第\s*(\d+)\s*页\s*-->\s*$")
+
+
+def _split_otsl_blocks(text: str) -> list[tuple[bool, str]]:
+    """按行把文本切成 (是否表格, 内容) 交替的段,保留表格前后的正文。"""
+    blocks: list[tuple[bool, str]] = []
+    buf: list[str] = []
+    current = False
+    for line in text.splitlines():
+        is_table = bool(_OTSL_TAG.search(line))
+        if is_table != current:
+            if buf:
+                blocks.append((current, "\n".join(buf)))
+                buf = []
+            current = is_table
+        buf.append(line)
+    if buf:
+        blocks.append((current, "\n".join(buf)))
+    return blocks
+
+
+def _table_rows_or_none(text: str) -> list[list[str]] | None:
+    """OTSL 段 → 行列;异常庞大的表按纯文本保留,避免生成巨型表格。"""
+    text = re.sub(r"</?otsl>", "", text, flags=re.I).strip()
+    if not text:
+        return None
+    # 单行表格可能没有 <nl>,补一个空行让 _parse_otsl 能解析(空行会被丢弃)
+    if "<nl>" not in text and _OTSL_CELL.search(text):
+        text += "<nl>"
+    rows = _parse_otsl(text)
+    if not rows:
+        return None
+    if len(rows) > 500 or max(len(r) for r in rows) > 32:
+        return None
+    return rows
+
+
+def _plain_to_doc(doc, chunk: str) -> None:
+    for line in chunk.splitlines():
+        s = line.strip()
+        if not s or s == "---":
+            continue
+        mark = _PAGE_MARK.match(s)
+        if mark:
+            doc.add_heading(f"第 {mark.group(1)} 页", level=2)
+        elif s.startswith("## "):
+            doc.add_heading(s[3:], level=1)
+        elif s.startswith("# "):
+            doc.add_heading(s[2:], level=1)
+        elif s.startswith("<!--"):
+            continue
+        else:
+            doc.add_paragraph(s)
+
+
+def _table_to_doc(doc, text: str) -> bool:
+    rows = _table_rows_or_none(text)
+    if not rows:
+        return False
+    ncol = max(len(r) for r in rows)
+    table = doc.add_table(rows=len(rows), cols=ncol)
+    table.style = "Table Grid"
+    for i, r in enumerate(rows):
+        for j in range(ncol):
+            table.cell(i, j).text = r[j] if j < len(r) else ""
+    return True
+
+
 def export_docx(text: str, task: str) -> bytes:
     if Document is None:
         raise RuntimeError("runtime 内缺少 python-docx")
     doc = Document()
     doc.add_heading("MiniCPM-OCR 识别结果", 0)
-    rows = _parse_otsl(text)
-    if rows:
-        ncol = max(len(r) for r in rows)
-        table = doc.add_table(rows=len(rows), cols=ncol)
-        table.style = "Table Grid"
-        for i, r in enumerate(rows):
-            for j in range(ncol):
-                table.cell(i, j).text = r[j] if j < len(r) else ""
-    else:
-        for block in text.split("\n\n---\n\n"):
-            block = block.strip()
-            if not block:
+    for block in text.split("\n\n---\n\n"):
+        block = block.strip()
+        if not block:
+            continue
+        for is_table, chunk in _split_otsl_blocks(block):
+            chunk = chunk.strip()
+            if not chunk:
                 continue
-            for line in block.split("\n"):
-                line = line.strip()
-                if not line or line.startswith("<!--"):
-                    continue
-                if line.startswith("## "):
-                    doc.add_heading(line[3:], level=1)
-                elif line.startswith("# "):
-                    doc.add_heading(line[2:], level=1)
-                else:
-                    doc.add_paragraph(line)
+            if not is_table:
+                _plain_to_doc(doc, chunk)
+                continue
+            first = _OTSL_TAG.search(chunk)
+            if not first:
+                _plain_to_doc(doc, chunk)
+                continue
+            last = None
+            for m in _OTSL_TAG.finditer(chunk):
+                last = m
+            prefix, suffix = chunk[:first.start()], chunk[last.end():]
+            if prefix.strip():
+                _plain_to_doc(doc, prefix)
+            table_part = chunk[first.start():last.end()]
+            if not _table_to_doc(doc, table_part):
+                _plain_to_doc(doc, table_part)
+            if suffix.strip():
+                _plain_to_doc(doc, suffix)
     buf = io.BytesIO()
     doc.save(buf)
     return buf.getvalue()
@@ -533,22 +606,45 @@ def export_xlsx(text: str, task: str) -> bytes:
     if openpyxl is None:
         raise RuntimeError("runtime 内缺少 openpyxl")
     wb = openpyxl.Workbook()
-    rows = _parse_otsl(text)
-    ws = wb.active
-    if rows:
-        ws.title = "表格"
-        for r in rows:
-            ws.append(r)
-    else:
-        ws.title = "识别结果"
-        for block in text.split("\n\n---\n\n"):
-            block = block.strip()
-            if not block:
+    ws_text = wb.active
+    ws_text.title = "识别结果"
+    ws_table = None
+    for block in text.split("\n\n---\n\n"):
+        block = block.strip()
+        if not block:
+            continue
+        for is_table, chunk in _split_otsl_blocks(block):
+            chunk = chunk.strip()
+            if not chunk:
                 continue
-            for line in block.split("\n"):
-                s = line.strip()
-                if s and not s.startswith("<!--") and s != "---":
-                    ws.append([s])
+            if not is_table:
+                for line in chunk.splitlines():
+                    s = line.strip()
+                    if s and not s.startswith("<!--") and s != "---":
+                        ws_text.append([s])
+                continue
+            first = _OTSL_TAG.search(chunk)
+            if not first:
+                continue
+            last = None
+            for m in _OTSL_TAG.finditer(chunk):
+                last = m
+            for label, part in (("text", chunk[:first.start()]),
+                                ("table", chunk[first.start():last.end()]),
+                                ("text", chunk[last.end():])):
+                if not part.strip():
+                    continue
+                rows = _table_rows_or_none(part) if label == "table" else None
+                if rows:
+                    if ws_table is None:
+                        ws_table = wb.create_sheet("表格")
+                    for r in rows:
+                        ws_table.append(r)
+                else:
+                    for line in part.splitlines():
+                        s = line.strip()
+                        if s and not s.startswith("<!--") and s != "---":
+                            ws_text.append([s])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

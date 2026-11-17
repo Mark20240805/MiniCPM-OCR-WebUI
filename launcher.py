@@ -377,6 +377,10 @@ class CtlHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            # 先把请求体读干净,否则提前返回 403 时客户端会看到连接被中止,
+            # 而不是完整的 403 响应(浏览器和 curl 都可能报 socket 错误)。
+            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(n) if 0 < n <= 1024 * 1024 else b""
             # 控制通道只给本机 WebUI 用:拒绝浏览器跨站请求。
             # 恶意网页可以用 text/plain 发简单 POST,所以同时要求 application/json
             # (跨站 JSON 会触发 preflight,而本服务不响应 OPTIONS)。
@@ -388,11 +392,10 @@ class CtlHandler(BaseHTTPRequestHandler):
                 self._json({"error": "forbidden: content-type must be application/json",
                             "ok": False}, 403)
                 return
-            n = int(self.headers.get("Content-Length") or 0)
             if n < 0 or n > 1024 * 1024:
                 self._json({"error": "request body too large", "ok": False}, 413)
                 return
-            body = json.loads(self.rfile.read(n) or b"{}")
+            body = json.loads(raw or b"{}")
             name = body.get("name")
             if self.path == "/unload":
                 self._json(_ctl_unload(name))

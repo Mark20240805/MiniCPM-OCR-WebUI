@@ -209,6 +209,60 @@ class ImageGuardTest(unittest.TestCase):
             srv.MAX_IMAGE_PIXELS = old
 
 
+class ExportTest(unittest.TestCase):
+    """多页 PDF 导出:正文与 OTSL 表格必须同时保留。"""
+
+    TEXT = (
+        "<!-- 第 1 页 -->\n\n第一页正文 A\n\n表格前的说明：\n"
+        "<otsl><fcel>姓名<fcel>年龄<nl><fcel>张三<fcel>28</otsl>\n\n"
+        "表格后的说明 B\n\n---\n\n"
+        "<!-- 第 2 页 -->\n\n第二页正文 C\n\n---\n\n"
+        "<!-- 第 3 页 -->\n第三页正文 D"
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        if srv is None:
+            raise unittest.SkipTest(f"app/server.py 无法导入: {_SRV_ERR}")
+
+    def test_docx_keeps_prose_from_every_page(self):
+        from docx import Document
+        doc = Document(io.BytesIO(srv.export_docx(self.TEXT, "text")))
+        paras = [p.text for p in doc.paragraphs]
+        for want in ("第 1 页", "第 2 页", "第 3 页", "第一页正文 A",
+                     "表格前的说明：", "表格后的说明 B", "第二页正文 C", "第三页正文 D"):
+            self.assertIn(want, paras)
+        self.assertTrue(doc.tables, "表格未被导出")
+        flat = [c.text for row in doc.tables[0].rows for c in row.cells]
+        self.assertIn("张三", flat)
+        self.assertIn("28", flat)
+
+    def test_docx_single_page_prose_only(self):
+        from docx import Document
+        doc = Document(io.BytesIO(srv.export_docx("只有一段文字\n\n另一段", "text")))
+        self.assertIn("只有一段文字", [p.text for p in doc.paragraphs])
+        self.assertEqual(len(doc.tables), 0)
+
+    def test_xlsx_keeps_both_text_and_table(self):
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(srv.export_xlsx(self.TEXT, "text")))
+        self.assertIn("识别结果", wb.sheetnames)
+        text = "\n".join(str(c.value or "") for row in wb["识别结果"].iter_rows()
+                         for c in row)
+        for want in ("第一页正文 A", "表格后的说明 B", "第二页正文 C", "第三页正文 D"):
+            self.assertIn(want, text)
+        if "表格" in wb.sheetnames:
+            cells = [str(c.value or "") for row in wb["表格"].iter_rows()
+                     for c in row]
+            self.assertIn("张三", cells)
+
+    def test_split_otsl_blocks_preserves_order(self):
+        parts = srv._split_otsl_blocks("正文一\n<fcel>A<nl>\n正文二")
+        self.assertEqual([flag for flag, _ in parts], [False, True, False])
+        self.assertIn("正文一", parts[0][1])
+        self.assertIn("正文二", parts[2][1])
+
+
 class DropZoneTest(unittest.TestCase):
     """拖放区的类型过滤守卫。
 

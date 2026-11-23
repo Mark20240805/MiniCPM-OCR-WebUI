@@ -151,7 +151,7 @@ exit /b 0
 rem ------------------------------------------------------- helper: stop
 :graceful
 echo   Asking the running instance to shut down ...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "foreach($p in 18999..18993){ try{ $r=Invoke-RestMethod -Uri ('http://127.0.0.1:'+$p+'/shutdown') -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 2; if($r.ok){ Write-Host ('  stopped gracefully via control port '+$p); exit 0 } }catch{} }; exit 1" 2>nul
+powershell -NoProfile -ExecutionPolicy Bypass -Command "foreach($p in @(18999,18990,18991,18992,18993)){ try{ $r=Invoke-RestMethod -Uri ('http://127.0.0.1:'+$p+'/shutdown') -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 2; if($r.ok){ Write-Host ('  stopped gracefully via control port '+$p); exit 0 } }catch{} }; exit 1" 2>nul
 if errorlevel 1 echo   (no running instance answered - will use pids.json)
 exit /b 0
 

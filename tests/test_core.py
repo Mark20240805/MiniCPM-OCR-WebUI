@@ -302,5 +302,66 @@ class DropZoneTest(unittest.TestCase):
         self.assertEqual(self.html.count("wireDrop("), 4)
 
 
+class _FakePdfium:
+    """只提供 _start_pdf_job 需要的页数接口,避免测试依赖真实 PDF。"""
+
+    class _Doc:
+        def __init__(self, data):
+            pass
+
+        def __len__(self):
+            return 1
+
+        def close(self):
+            pass
+
+    PdfDocument = _Doc
+
+
+class PdfJobLimitTest(unittest.TestCase):
+    """PDF 任务并发上限:满了拒绝新任务(429),而不是无限起后台线程。"""
+
+    def setUp(self):
+        if srv is None:
+            self.skipTest(f"app/server.py 无法导入: {_SRV_ERR}")
+        self._old_pdfium = srv.pdfium
+        self._old_jobs = dict(srv.JOBS)
+        srv.pdfium = _FakePdfium()
+        with srv.JOBS_LOCK:
+            srv.JOBS.clear()
+            for i in range(srv.MAX_RUNNING_JOBS):
+                srv.JOBS[f"running-{i}"] = {"status": "running", "t0": 0.0}
+
+    def tearDown(self):
+        srv.pdfium = self._old_pdfium
+        with srv.JOBS_LOCK:
+            srv.JOBS.clear()
+            srv.JOBS.update(self._old_jobs)
+
+    def test_start_job_raises_when_full(self):
+        with self.assertRaises(srv.JobBusy):
+            srv._start_pdf_job(b"%PDF-1.4", "识别", 150, 5)
+
+    def test_http_returns_429_when_full(self):
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), srv.Handler)
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            body = json.dumps({"file_b64": base64.b64encode(b"%PDF-1.4").decode(),
+                               "task": "text"}).encode()
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request("POST", "/api/pdf/start", body,
+                         {"Content-Type": "application/json",
+                          "Content-Length": str(len(body))})
+            resp = conn.getresponse()
+            data = json.loads(resp.read().decode())
+            conn.close()
+            self.assertEqual(resp.status, 429)
+            self.assertIn("PDF 任务", data["error"])
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

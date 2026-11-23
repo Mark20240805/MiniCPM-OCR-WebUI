@@ -414,7 +414,7 @@ main>p.muted{text-align:center;margin:var(--gap) 0 8px;color:var(--faint);font-s
   <table class="apitable">
     <tr><th>接口</th><th>说明</th></tr>
     <tr><td><code>POST /api/ocr</code></td><td>{image_b64 或 file_b64+filename, task, custom_prompt?, kie_fields?} → {text};PDF 建议用任务接口(同步接口最多 30 页)</td></tr>
-    <tr><td><code>POST /api/pdf/start</code></td><td>{file_b64, task, dpi?, pages?, max_pages?} → {job_id} 大 PDF 任务制</td></tr>
+    <tr><td><code>POST /api/pdf/start</code></td><td>{file_b64, task, dpi?, pages?, max_pages?} → {job_id} 大 PDF 任务制;并发已满返回 429</td></tr>
     <tr><td><code>GET /api/pdf/status</code></td><td>?job_id=xx 查进度;GET /api/pdf/result 取全文;POST /api/pdf/cancel 取消</td></tr>
     <tr><td><code>POST /api/score</code></td><td>{image_b64, ocr_text, category} → {score, raw}</td></tr>
     <tr><td><code>POST /api/pipeline</code></td><td>识别+评分一条龙,参数同上</td></tr>

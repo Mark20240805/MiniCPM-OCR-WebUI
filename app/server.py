@@ -889,6 +889,11 @@ def call_jev(orig_b64: str, render_b64: str, ocr_text: str) -> tuple[dict, float
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 PDF_PAGE_HARD_CAP = 500
+MAX_RUNNING_JOBS = 2  # 同时运行的 PDF 任务上限:多标签页 / 局域网连点时不至于堆满内存
+
+
+class JobBusy(RuntimeError):
+    """已达 PDF 任务并发上限,新任务应被拒绝(HTTP 429)。"""
 
 
 def parse_page_spec(spec: str, total: int, limit: int | None = None) -> list[int] | None:
@@ -1024,6 +1029,9 @@ def _start_pdf_job(pdf_bytes: bytes, prompt: str, dpi: int, max_pages: int,
         "file": os.path.join(OUTPUTS, job_id + ".md"),
     }
     with JOBS_LOCK:
+        running = sum(1 for v in JOBS.values() if v["status"] == "running")
+        if running >= MAX_RUNNING_JOBS:
+            raise JobBusy(f"已有 {running} 个 PDF 任务在跑,请等其中一个完成或先取消再试")
         # 只保留最近 12 个已结束的任务,防止内存增长
         finished = sorted((k for k, v in JOBS.items() if v["status"] != "running"),
                           key=lambda k: JOBS[k]["t0"])
@@ -1225,6 +1233,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"ok": True, "status": job["status"]})
             else:
                 self._json({"error": "not found"}, 404)
+        except JobBusy as e:
+            self._json({"error": str(e)}, 429)
         except Exception as e:
             self._json({"error": str(e)}, 500)
 
